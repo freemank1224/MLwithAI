@@ -1,0 +1,18 @@
+# 本机模型、图像、临时记录和密钥均不得提交
+/.venv/
+/data/
+/submissions/
+/outbox/
+/private/
+/hidden/
+/.test*/
+*.onnx
+*.pt
+*.pth
+*.pem
+*.key
+*.npz
+*.jpg
+*.jpeg
+*.png
+/results/grades.csv
