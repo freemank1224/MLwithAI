@@ -1,5 +1,7 @@
-# 作业成绩
+# 全班设计报告
 
-[records/](records/) 保存自动核对过的作业，每次提交一份 JSON。打开文件查看 `student_id`、`score.total` 和 `hidden` 统计。
+打开 [reports/](reports/) 查看报告。每位同学只有一个文件，例如 `RPS-S001.md`。点开即可阅读模型设计、训练与验证结果、分项成绩和误判分析。报告末尾可以展开核分记录。
 
-要用表格查看全班成绩，在 `FinalRPS` 目录运行 `python -m arena.grades`。程序使用本机的原版测试文件核对记录，在这里生成 `grades.csv`。同一代号的多次提交各保留一行。
+每次收录都更新同一文件。旧版本可在 GitHub 文件历史中查看。
+
+需要全班成绩表时，拉取最新主分支，在 `FinalRPS/` 运行 `python -m arena.grades`。程序会核对报告，在本机生成 `results/grades.csv`，每位同学一行。

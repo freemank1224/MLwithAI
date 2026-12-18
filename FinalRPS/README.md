@@ -1,6 +1,6 @@
 # 期末作业 · 用 CNN 识别石头、剪刀、布
 
-[训练 Notebook](train.ipynb) · [教师准备测试集](TEACHER.md) · [首次克隆](PORTABLE.md) · [成绩目录](results/records/)
+[训练 Notebook](train.ipynb) · [教师准备测试集](TEACHER.md) · [首次克隆](PORTABLE.md) · [全班设计报告](results/reports/)
 
 已克隆课程仓库的同学在仓库根目录运行下面三行。不用下载压缩包。
 
@@ -10,7 +10,7 @@ cd FinalRPS
 python -m pip install -r requirements.txt
 ```
 
-首次交作业前安装 [GitHub CLI](https://cli.github.com/) 并运行一次 `gh auth login`，登录自己的 github.com 账号。用老师登记的课程代号，成绩和 GitHub 账号会公开显示。只在本地练习时不需要登录。
+首次交作业前安装 [GitHub CLI](https://cli.github.com/) 并运行一次 `gh auth login`，登录自己的 github.com 账号。仓库公开，报告、成绩和 GitHub 账号都能被看到，请用老师分配的课程代号，避免填写真实姓名或学号。只在本地练习时不需要登录。
 
 **只改两格**，填写课程代号，设计 CNN 并调整训练超参数。标明「公共适配 · 请勿修改」的单元格负责数据处理、训练、验证和模型导出。以下命令都在 `FinalRPS/` 下运行。
 
@@ -27,7 +27,7 @@ python arena/capture.py --split val
 
 ### 2 · 训练并导出
 
-打开 [train.ipynb](train.ipynb)，填写课程代号和 CNN，运行全部单元格。最后一格自动保存 `submissions/<代号>/model.onnx`。默认 `demo` 用几何图形检查流程，不能交作业。
+打开 [train.ipynb](train.ipynb)，填写课程代号和 CNN，运行全部单元格。最后一格自动保存 `submissions/<代号>/model.onnx` 和本机训练摘要 `design.json`。默认 `demo` 用几何图形检查流程，不能交作业。
 
 ### 3 · 测试并交作业
 
@@ -47,8 +47,12 @@ python arena/play_rps.py
 
 固定文件缺失或校验失败时仍能提交，**固定项计 0 分，最高 75 分**。速度按第 95 百分位推理耗时计算，0.5 毫秒及以内满分，150 毫秒时降到 0，超过再扣 5 分。摄像头模式的速度分使用常规关推理耗时。
 
-程序使用登录账号自动创建或复用同名 Fork，并提交一条成绩 PR。你不用操作分支、手动创建 PR 或上传文件。**只发送课程代号、成绩、摘要和测试记录**，模型、图片和 Notebook 留在本地。
+### 4 · 查看报告
 
-终端显示 PR 链接代表已投递。GitHub 自动核对账号、代号和分数，符合班级名单的记录进入 [results/records/](results/records/)，随后关闭 PR。未登记的记录保留在 PR 中等待老师确认。回到仓库根目录运行 `git pull --ff-only` 可查看已收录的成绩。
+测试完成即生成 **一份 Markdown 设计报告**。例如课程代号 `S001` 对应本机的 `outbox/RPS-S001.md`。报告列出网络层、参数量、训练设置、验证表现、各项得分、混淆矩阵和误判分析。逐次测试记录折叠在报告末尾，供老师核分。
 
-仅本机测试加 `--offline`。记录保存在 `outbox/`。上传失败时按终端打印的 `--retry` 命令补交。
+程序会自动创建或复用你的 GitHub Fork，向课程仓库发起 PR。**只提交报告这一个文件**。照片、模型、Notebook 和 `design.json` 都留在本机。不用手动建分支、推送或上传附件。
+
+终端显示 PR 链接即为投递成功。账号与代号匹配且核分通过后，报告会自动写入 [results/reports/](results/reports/)，PR 随后关闭。未登记的提交留在 PR 中等待老师确认。重测后再次提交会更新同一份报告，历史版本可在 GitHub 查看。回到仓库根目录执行 `git pull --ff-only` 即可同步全班已收录的报告。
+
+只想预览可加 `--offline`。上传失败时，重新测试前先按终端提示运行 `--retry` 补传。下一次完整测试会替换本机同一代号的报告。

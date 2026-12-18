@@ -12,6 +12,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from arena import fixed, live, model, play_rps, protocol, upload
+from arena.report import read_report, render_report
 
 
 UPSTREAM = f"repos/{upload.UPSTREAM}"
@@ -47,6 +48,10 @@ class UploadTests(unittest.TestCase):
         self.replace(fixed, "ROOT", new=self.root)
         self.predictor = self.replace(model, "Predictor")
         self.predictor.return_value.sha256 = "c" * 64
+        self.design = {"model_sha256": "c" * 64, "parameters": 36, "training": None,
+                       "layers": [{"type": "Conv2d", "in": 3, "out": 3, "kernel": [1, 1],
+                                   "stride": [1, 1], "padding": [0, 0]}]}
+        self.predictor.return_value.design = self.design
         self.camera = self.replace(live, "run_live", return_value=rows())
         self.replace(subprocess, "Popen", side_effect=AssertionError("不应启动真实子进程"))
         self.gh = self.replace(subprocess, "run", side_effect=self.fake_github)
@@ -99,13 +104,15 @@ class UploadTests(unittest.TestCase):
         self.assertEqual(self.cli("--camera", 1), 0)
         self.predictor.assert_called_once_with(self.model_file)
         self.camera.assert_called_once_with(self.predictor.return_value, 1, duel=False)
-        path, = self.outbox.glob("*.json")
-        report = protocol.read_json(path)
-        self.assertEqual(path.stem, protocol.digest(report))
+        path, = self.outbox.glob("*.md")
+        report = read_report(path)
+        self.assertEqual(path.name, "RPS-S007.md")
+        self.assertEqual(list(self.outbox.iterdir()), [path])
+        self.assertEqual(report["design"], self.design)
         self.assertEqual(self.posts[f"{FORK}/git/trees"], {
             "base_tree": "base-tree",
-            "tree": [{"path": f"FinalRPS/results/records/{path.name}", "mode": "100644",
-                      "type": "blob", "content": protocol.canonical(report).decode() + "\n"}],
+            "tree": [{"path": f"FinalRPS/results/reports/{path.name}", "mode": "100644",
+                      "type": "blob", "content": render_report(report).decode()}],
         })
         self.assertEqual(self.posts[f"{FORK}/git/commits"]["parents"], ["main-sha"])
         ref = self.posts[f"{FORK}/git/refs"]
@@ -119,6 +126,15 @@ class UploadTests(unittest.TestCase):
         self.assertEqual(len(self.posts), 4)
         self.assertNotIn("PRIVATE", json.dumps(self.posts))
         self.assertIn(PR_URL, self.log.getvalue())
+
+    def test_falls_back_to_model_when_local_summary_does_not_match(self):
+        info = self.model_file.with_name("design.json")
+        for extra in ({"model_sha256": "d" * 64}, {"notes": "PRIVATE NOTES"}):
+            info.write_bytes(protocol.canonical(dict(self.design, parameters=999, **extra)))
+            self.assertEqual(self.cli("--offline"), 0)
+            path, = self.outbox.iterdir()
+            self.assertEqual(read_report(path)["design"], self.design)
+        self.gh.assert_not_called()
 
     def test_first_upload_creates_fork_once_and_waits_for_main(self):
         self.errors = {FORK: [404, 404], f"{FORK}/branches/main": [404]}
@@ -134,7 +150,7 @@ class UploadTests(unittest.TestCase):
         self.assertEqual(self.cli(), 2)
         self.assertEqual(list(self.posts), [f"{UPSTREAM}/forks"])
         self.assertIn("--retry", self.log.getvalue())
-        path, = self.outbox.glob("*.json")
+        path, = self.outbox.glob("*.md")
         self.errors.clear()
         self.assertEqual(self.cli("--retry", path), 0)
         self.camera.assert_called_once()
@@ -149,7 +165,7 @@ class UploadTests(unittest.TestCase):
         self.gh.side_effect = FileNotFoundError()
         self.assertEqual(self.cli(), 2)
         self.assertIn("--retry", self.log.getvalue())
-        path, = self.outbox.glob("*.json")
+        path, = self.outbox.glob("*.md")
         self.gh.side_effect = self.fake_github
         self.assertEqual(self.cli("--retry", path), 0)
         entry, = self.posts[f"{FORK}/git/trees"]["tree"]
@@ -163,7 +179,7 @@ class UploadTests(unittest.TestCase):
 
     def test_retry_closed_pr_only_when_main_has_exact_record(self):
         self.assertEqual(self.cli("--offline"), 0)
-        path, = self.outbox.glob("*.json")
+        path, = self.outbox.glob("*.md")
         self.pulls = [{"state": "closed", "merged_at": None, "html_url": PR_URL}]
         self.saved = path.read_bytes()
         self.assertEqual(self.cli("--retry", path), 0)
@@ -185,7 +201,7 @@ class UploadTests(unittest.TestCase):
     def test_offline_and_demo_never_submit(self):
         self.assertEqual(self.cli("--offline"), 0)
         self.assertEqual(self.cli("--student", "DeMo"), 0)
-        paths = {protocol.read_json(p)["student_id"]: p for p in self.outbox.glob("*.json")}
+        paths = {read_report(p)["student_id"]: p for p in self.outbox.glob("*.md")}
         self.assertEqual(set(paths), {"s007", "DeMo"})
         self.assertEqual(self.cli("--retry", paths["DeMo"]), 2)
         with self.assertRaises(SystemExit):
@@ -201,7 +217,7 @@ class UploadTests(unittest.TestCase):
         self.gh.assert_not_called()
 
     def test_tampering_is_rejected_before_network(self):
-        report = protocol.make_report("s007", "c" * 64, rows())
+        report = protocol.make_report("s007", "c" * 64, rows(), design=self.design)
         for obj, field, value in [(report, "model", "PRIVATE"), (report["rows"][0], "image", "PRIVATE"),
                                   (report["score"], "total", 100), (report, "student_id", "../s007")]:
             with self.subTest(field=field), patch.dict(obj, {field: value}), self.assertRaises(ValueError):
@@ -210,19 +226,21 @@ class UploadTests(unittest.TestCase):
 
     def test_retry_rechecks_totals_and_hidden_fields_before_network(self):
         self.assertEqual(self.cli("--offline"), 0)
-        path, = self.outbox.glob("*.json")
-        report = protocol.read_json(path)
+        path, = self.outbox.glob("*.md")
+        report = read_report(path)
+        raw = path.read_bytes()
+        original = protocol.canonical(report)
         del report["hidden"]
-        path.write_bytes(protocol.canonical(report))
+        path.write_bytes(raw.replace(original, protocol.canonical(report)))
         self.assertEqual(self.cli("--retry", path), 2)
-        report = protocol.make_report("s007", "c" * 64, rows())
+        report = json.loads(original)
         report["score"]["total"] += 1
-        path.write_bytes(protocol.canonical(report))
+        path.write_bytes(raw.replace(original, protocol.canonical(report)))
         self.assertEqual(self.cli("--retry", path), 2)
         self.gh.assert_not_called()
 
     def test_retry_after_branch_created_but_no_pr(self):
-        report = protocol.make_report("s007", "c" * 64, rows())
+        report = protocol.make_report("s007", "c" * 64, rows(), design=self.design)
         ref = f"refs/heads/codex/rps-{protocol.digest(report)[:24]}"
         with patch.object(upload, "_api") as api:
             api.side_effect = [{"login": "student"}, {"parent": {"full_name": upload.UPSTREAM}},

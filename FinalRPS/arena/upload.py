@@ -1,4 +1,4 @@
-"""只向 GitHub 发送校验过的作业 JSON，不读取或推送本地工作树。"""
+"""只向 GitHub 发送校验过的设计报告，不读取或推送本地工作树。"""
 from __future__ import annotations
 
 from base64 import b64decode
@@ -8,11 +8,12 @@ import subprocess
 from time import sleep
 from urllib.parse import urlencode
 
-from .protocol import MAX_BYTES, canonical, digest, validate
+from .protocol import canonical, digest
+from .report import filename, render_report
 
 UPSTREAM = "freemank1224/MLwithAI"
 BASE = "main"
-RECORDS = "FinalRPS/results/records/"
+RECORDS = "FinalRPS/results/reports/"
 
 
 class _NotFound(RuntimeError):
@@ -57,18 +58,15 @@ def _ensure_fork(repo: str) -> None:
 
 def checked_record(report: dict) -> tuple[str, bytes]:
     """提交、补传和教师检查均使用相同的验证规则和固定路径。"""
-    validate(report)
+    content = render_report(report)
     if report["student_id"].lower() == "demo":
         raise ValueError("演示模型不可交作业。")
-    content = canonical(report) + b"\n"
-    if len(content) > MAX_BYTES:
-        raise ValueError("作业记录过大。")
-    return f"{RECORDS}{digest(report)}.json", content
+    return RECORDS + filename(report["student_id"]), content
 
 
 def upload_report(report: dict) -> str:
     path, content = checked_record(report)
-    title = f"手势识别作业 · {report['student_id']} · {report['score']['total']:.2f} 分"
+    title = f"猜拳 CNN 设计报告 · {report['student_id']} · {report['score']['total']:.2f} 分"
     login = _api("user")["login"]
     if not re.fullmatch(r"[A-Za-z0-9-]+", login):
         raise ValueError("GitHub 用户名无效。")
@@ -123,5 +121,6 @@ def upload_report(report: dict) -> str:
                                               "parents": [base["sha"]]})
         _api(f"{repo}/git/refs", {"ref": ref, "sha": commit["sha"]})
     head = branch if repo == upstream else f"{login}:{branch}"
+    body = f"[查看设计报告](https://github.com/{login}/{name}/blob/{branch}/{path})"
     return _api(f"{upstream}/pulls", {"title": title, "head": head, "base": BASE,
-                                     "draft": True, "body": "手势识别作业成绩和测试记录。"})["html_url"]
+                                     "draft": True, "body": body})["html_url"]

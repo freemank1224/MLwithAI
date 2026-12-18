@@ -2,6 +2,8 @@
 
 这是一套面向机器学习与编程初学者的 Jupyter Notebook 教学材料。每一课先用情景图或算法示意图提出一个具体问题，再做预测、观察交互图、编写代码并验证结果。课尾的「NumPy 手写实现」是选学内容，逐步拆解算法的关键计算；课程中的现成库主要用于对照。基础课多使用教学模拟数据，深度学习专题使用注明来源的真实图像子集。
 
+**期末作业 · 猜拳 CNN**　[作业说明](FinalRPS/README.md) · [训练 Notebook](FinalRPS/train.ipynb) · [全班设计报告](FinalRPS/results/reports/)
+
 ## 安装与启动
 
 三节深度学习课已在 Python 3.10.15、PyTorch 2.5.1、Apple 芯片 Mac 的 CPU 上完整运行。项目依赖锁定为 `torch==2.5.1`。建议机房使用 64 位 Python 3.10，在项目根目录打开终端。

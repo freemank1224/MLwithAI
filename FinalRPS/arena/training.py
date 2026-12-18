@@ -1,4 +1,5 @@
 """train.ipynb 的公共适配层。所有输入沿用摄像头和评分端的预处理。"""
+from contextlib import ExitStack
 from copy import deepcopy
 from dataclasses import dataclass
 from hashlib import sha256
@@ -11,7 +12,9 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
+from .design import SIMPLE_LAYERS, validate_design
 from .model import LABELS, ROOT, Predictor, check_student_id, preprocess
+from .protocol import canonical
 
 
 @dataclass
@@ -106,7 +109,7 @@ def fit(model, data: Samples, *, epochs, batch_size, lr):
         model.eval()
         with torch.no_grad():
             scores = torch.cat([model(x.to(device)).cpu() for x in val_x.split(batch_size)])
-        accuracy = (scores.argmax(1) == val_y).float().mean().item()
+        accuracy = (scores.argmax(1) == val_y).sum().item() / len(val_y)
         val_loss = loss_fn(scores, val_y).item()
         if not np.isfinite(val_loss):
             raise ValueError("验证损失异常，请检查数据或减小学习率。")
@@ -119,7 +122,73 @@ def fit(model, data: Samples, *, epochs, batch_size, lr):
             best_scores = scores
     print("恢复第", best_epoch, "轮的权重")
     model.load_state_dict(weights)
+    # 保留本次真实训练参数，导出时不读取可能已改动的 Notebook 全局变量。
+    model._rps_training = {
+        "epochs": int(epochs), "batch_size": batches.batch_size,
+        "lr": float(optimizer.param_groups[0]["lr"]),
+        "optimizer": "Adam", "loss": "CrossEntropyLoss",
+        "best_epoch": best_epoch, "val_accuracy": best[0],
+        "train_counts": torch.bincount(data.train[1], minlength=len(LABELS)).tolist(),
+        "val_counts": torch.bincount(val_y, minlength=len(LABELS)).tolist(),
+    }
     return model.cpu(), best_scores
+
+
+def _pair(value):
+    return list(map(int, value)) if isinstance(value, (list, tuple)) else [int(value)] * 2
+
+
+def _layer_info(layer, output):
+    """只提取规定的数字和类型，不序列化自定义类名、模块名或 repr。"""
+    if isinstance(layer, nn.Conv2d):
+        kernel, dilation = _pair(layer.kernel_size), _pair(layer.dilation)
+        padding = layer.padding
+        if padding == "same":
+            padding = [d * (k - 1) // 2 for k, d in zip(kernel, dilation)]
+        elif padding == "valid":
+            padding = [0, 0]
+        info = {"type": "Conv2d", "in": int(layer.in_channels), "out": int(layer.out_channels),
+                "kernel": kernel, "stride": _pair(layer.stride), "padding": _pair(padding)}
+        if layer.groups != 1:
+            info["groups"] = int(layer.groups)
+        if dilation != [1, 1]:
+            info["dilation"] = dilation
+        return info
+    if isinstance(layer, nn.Linear):
+        return {"type": "Linear", "in": int(layer.in_features), "out": int(layer.out_features)}
+    if isinstance(layer, (nn.MaxPool2d, nn.AvgPool2d)):
+        kind = "MaxPool2d" if isinstance(layer, nn.MaxPool2d) else "AvgPool2d"
+        return {"type": kind, "kernel": _pair(layer.kernel_size), "stride": _pair(layer.stride)}
+    if isinstance(layer, (nn.AdaptiveMaxPool2d, nn.AdaptiveAvgPool2d)):
+        kind = "AdaptiveMaxPool2d" if isinstance(layer, nn.AdaptiveMaxPool2d) else "AdaptiveAvgPool2d"
+        values = output[0] if isinstance(output, tuple) else output
+        return {"type": kind, "output": list(values.shape[-2:])}
+    if isinstance(layer, (nn.Dropout, nn.Dropout2d)):
+        kind = "Dropout2d" if isinstance(layer, nn.Dropout2d) else "Dropout"
+        return {"type": kind, "p": float(layer.p)}
+    return {"type": next((name for name in SIMPLE_LAYERS if isinstance(layer, getattr(nn, name))), "Other")}
+
+
+def _design(model, image, model_sha256):
+    # 按调用顺序记录叶子模块，自动排除未使用的层，共享层每次调用都记录。
+    layers = []
+
+    def record(layer, inputs, output):
+        layers.append(_layer_info(layer, output))
+
+    with ExitStack() as hooks:
+        for layer in model.modules():
+            if next(layer.children(), None) is None:
+                hooks.enter_context(layer.register_forward_hook(record))
+        model(image)
+    design = {
+        "model_sha256": model_sha256,
+        "parameters": sum(p.numel() for p in model.parameters()),
+        "training": getattr(model, "_rps_training", None),
+        "layers": layers,
+    }
+    validate_design(design, model_sha256)
+    return design
 
 
 class _WithFeatures(nn.Module):
@@ -162,12 +231,17 @@ def export(model, data: Samples) -> Path:
             result = runtime.predict(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
             np.testing.assert_allclose(result.probs, logits.softmax(1)[0].numpy(), rtol=1e-4, atol=1e-5)
             np.testing.assert_allclose(result.features, maps[0].numpy(), rtol=1e-4, atol=1e-5)
+        design = _design(wrapped.model, images[:1], runtime.sha256)
+        details = Path(temp) / "design.json"
+        details.write_bytes(canonical(design) + b"\n")
+        details.replace(target.with_name("design.json"))
         path.replace(target)
         if student_id != "demo" or not current.exists():
             marker = Path(temp) / "current.txt"
             marker.write_text(student_id + "\n", encoding="utf-8")
             marker.replace(current)
     print("三类样本的概率和卷积特征对照通过，已导出", target)
+    print("模型设计和训练摘要保存在本机", target.with_name("design.json"))
     if student_id == "demo":
         print("演示导出不会覆盖已有的课程代号。交作业前请填好代号，用自己的手势照片重新训练。")
     return target

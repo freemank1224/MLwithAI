@@ -1,6 +1,7 @@
 """训练、摄像头与作业评测共用的预处理和推理接口。"""
 from dataclasses import dataclass
 import hashlib
+from math import prod
 from pathlib import Path
 from time import perf_counter_ns
 
@@ -10,6 +11,7 @@ import onnx
 from onnx import TensorProto
 import onnxruntime as ort
 
+from .design import validate_design
 from .protocol import LABELS, ROOT, check_student_id
 
 
@@ -87,9 +89,78 @@ def _check_graph(model):
     for node in graph.node:
         if downstream.intersection(node.input):
             downstream.update(node.output)
-    if name not in source or source[name].op_type != "Conv" or name not in (upstream & downstream):
+    classification = upstream & downstream
+    if name not in source or source[name].op_type != "Conv" or name not in classification:
         raise ValueError("features 必须取自分类路径中的 Conv 原始输出或其切片。")
-    return features
+    return features, classification
+
+
+_SIMPLE_OPS = {
+    "Relu": "ReLU", "LeakyRelu": "LeakyReLU", "PRelu": "PReLU", "Elu": "ELU",
+    "HardSwish": "Hardswish", "Sigmoid": "Sigmoid", "Tanh": "Tanh", "Softmax": "Softmax",
+    "BatchNormalization": "BatchNorm2d", "LayerNormalization": "LayerNorm",
+    "Flatten": "Flatten", "Identity": "Identity",
+}
+
+
+def _onnx_layer(node, shapes):
+    """只返回固定类型与数值，忽略节点名、文档、路径等自定义文本。"""
+    op = node.op_type
+    attrs = {a.name: onnx.helper.get_attribute_value(a) for a in node.attribute}
+    weights = shapes.get(node.input[1], []) if len(node.input) > 1 else []
+    stride = attrs.get("strides", [1, 1])
+    if op == "Conv" and len(weights) == 4:
+        out_channels, per_group, height, width = weights
+        groups = attrs.get("group", 1)
+        dilation = attrs.get("dilations", [1, 1])
+        kernel = [height, width]
+        padding = attrs.get("pads", [0, 0])[:2]
+        auto = attrs.get("auto_pad")
+        if auto in (b"SAME_UPPER", b"SAME_LOWER"):
+            spatial = shapes.get(node.input[0], [1, 1])[-2:]
+            padding = [(max(0, d * (k - 1) - (size - 1) % s) + (auto == b"SAME_LOWER")) // 2
+                       for k, d, size, s in zip(kernel, dilation, spatial, stride)]
+        layer = {"type": "Conv2d", "in": per_group * groups, "out": out_channels,
+                 "kernel": kernel, "stride": stride, "padding": padding}
+        if groups != 1:
+            layer["groups"] = groups
+        if dilation != [1, 1]:
+            layer["dilation"] = dilation
+        return layer
+    if op in ("Gemm", "MatMul") and len(weights) == 2:
+        inputs, outputs = reversed(weights) if attrs.get("transB") else weights
+        return {"type": "Linear", "in": inputs, "out": outputs}
+    if op in ("MaxPool", "AveragePool") and len(attrs["kernel_shape"]) == 2:
+        return {"type": "MaxPool2d" if op == "MaxPool" else "AvgPool2d",
+                "kernel": attrs["kernel_shape"], "stride": stride}
+    if op in ("GlobalMaxPool", "GlobalAveragePool"):
+        return {"type": "AdaptiveMaxPool2d" if op == "GlobalMaxPool" else "AdaptiveAvgPool2d",
+                "output": [1, 1]}
+    return {"type": _SIMPLE_OPS.get(op, "Other")}
+
+
+def _onnx_design(graph, classification, sha256):
+    """旧模型只保留推理结构。参数量按浮点初始化张量统计，不推断训练配置。"""
+    floats = (TensorProto.FLOAT, TensorProto.FLOAT16, TensorProto.DOUBLE)
+    parameters = sum(prod(t.dims) for t in graph.initializer if t.data_type in floats)
+    shapes = {t.name: list(t.dims) for t in graph.initializer}
+    for value in [*graph.input, *graph.value_info]:
+        dims = [d.dim_value for d in value.type.tensor_type.shape.dim]
+        if dims and all(dims):
+            shapes[value.name] = dims
+    layers = []
+    for node in graph.node:
+        if node.op_type == "Constant":
+            for attr in node.attribute:
+                if attr.name == "value":
+                    shapes[node.output[0]] = list(attr.t.dims)
+        elif node.op_type == "Identity" and node.input[0] in shapes:
+            shapes[node.output[0]] = shapes[node.input[0]]
+        if classification.intersection(node.output):
+            layers.append(_onnx_layer(node, shapes))
+    design = {"model_sha256": sha256, "parameters": parameters, "training": None, "layers": layers}
+    validate_design(design, sha256)
+    return design
 
 
 @dataclass(frozen=True)
@@ -114,7 +185,8 @@ class Predictor:
         try:
             # 从内存解析，校验、哈希和推理使用同一份内容，不从模型目录加载数据。
             model = onnx.load_model_from_string(data)
-            self._feature_shape = _check_graph(model)
+            self._feature_shape, classification = _check_graph(model)
+            self.design = _onnx_design(model.graph, classification, self.sha256)
             ort.disable_telemetry_events()
             options = ort.SessionOptions()
             options.intra_op_num_threads = options.inter_op_num_threads = 1

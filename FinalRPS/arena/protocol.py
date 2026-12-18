@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LABELS = ("rock", "paper", "scissors")
 ROUNDS = 20
 DEADLINE_MS = 150
-VERSION = "rps-homework-1"
+VERSION = "rps-homework-2"
 MAX_BYTES = 256 * 1024
 
 
@@ -99,24 +99,28 @@ def score(mode: str, rows: list[dict], hidden: dict | None = None) -> dict:
 
 
 def make_report(student_id: str, model_sha256: str, rows: list[dict],
-                hidden: dict | None = None, *, mode: str = "live") -> dict:
+                hidden: dict | None = None, *, mode: str = "live",
+                design: dict | None = None) -> dict:
     hidden = {"status": "missing"} if hidden is None else hidden
     report = {"version": VERSION, "mode": mode, "student_id": student_id,
               "created_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
               "model_sha256": model_sha256, "rows": rows, "hidden": hidden,
-              "score": score(mode, rows, hidden)}
+              "design": design, "score": score(mode, rows, hidden)}
     validate(report)
     return report
 
 
 def validate(report: dict) -> None:
+    from .design import validate_design
     from .fixed import verify_fixed
 
-    check_keys(report, "version mode student_id created_utc model_sha256 rows hidden score")
+    check_keys(report, "version mode student_id created_utc model_sha256 rows hidden score design")
     if report["version"] != VERSION:
         raise ValueError("作业版本不符。")
     check_student_id(report["student_id"])
     check_hash(report["model_sha256"])
+    if report["design"] is not None:
+        validate_design(report["design"], report["model_sha256"])
     if not isinstance(report["created_utc"], str):
         raise ValueError("时间格式无效。")
     datetime.strptime(report["created_utc"], "%Y-%m-%dT%H:%M:%S.%fZ")

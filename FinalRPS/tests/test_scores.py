@@ -71,14 +71,16 @@ class ScoreTests(unittest.TestCase):
 
     def test_collect_rejects_altered_total(self):
         with TemporaryDirectory() as tmp, patch.object(grades, "ROOT", Path(tmp)):
-            folder = Path(tmp) / "results" / "records"
+            folder = Path(tmp) / "results" / "reports"
             folder.mkdir(parents=True)
-            report = protocol.make_report("s01", "a" * 64, samples())
+            design = {"model_sha256": "a" * 64, "parameters": 36, "training": None,
+                      "layers": [{"type": "Conv2d", "in": 3, "out": 3, "kernel": [1, 1],
+                                  "stride": [1, 1], "padding": [0, 0]}]}
+            report = protocol.make_report("s01", "a" * 64, samples(), design=design)
             name, raw = upload.checked_record(report)
             path = folder / Path(name).name
             path.write_bytes(raw)
             self.assertEqual(grades.collect()[0][-2], 75)
-            report["score"]["total"] = 100
-            path.write_bytes(protocol.canonical(report))
+            path.write_bytes(raw.replace(b"75.00 / 100", b"100.00 / 100"))
             with redirect_stderr(StringIO()):
                 self.assertEqual(grades.collect(), [])

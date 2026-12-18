@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import cv2
 import nbformat
@@ -22,6 +23,9 @@ def run(root, *args):
 
 def smoke(tmp):
     src = Path(__file__).resolve().parents[1]
+    sys.path.insert(0, str(src))
+    from arena import fixed as fixed_data
+    from arena.report import read_report
     root = tmp / "course" / "FinalRPS"
     shutil.copytree(src / "arena", root / "arena", ignore=shutil.ignore_patterns("__pycache__"))
     notebook = nbformat.read(src / "train.ipynb", as_version=4)
@@ -57,21 +61,27 @@ def smoke(tmp):
     for filename in ("fixed.npz", "fixed.sha256"):
         assert not (root / filename).stat().st_mode & 0o200
     run(root, "arena/play_rps.py", "--photos", "--offline")
-    local, = (root / "outbox").glob("*.json")
-    report = json.loads(local.read_bytes())
+    local, = (root / "outbox").iterdir()
+    assert local.name == "RPS-SMOKE-1.md"
+    with patch.object(fixed_data, "ROOT", root):
+        report = read_report(local)
+    assert report["design"]["training"]["train_counts"] == [12] * 3
+    assert report["design"]["training"]["val_counts"] == [3] * 3
+    assert report["design"]["model_sha256"] == report["model_sha256"]
+    assert "Conv2d" in local.read_text(encoding="utf-8")
     assert report["student_id"] == "Smoke-1" and len(report["rows"]) == 9
     assert report["hidden"]["count"] == 18 and report["hidden"]["status"] == "ok"
-    records = root / "results" / "records"
-    records.mkdir(parents=True)
-    shutil.copy(local, records / local.name)
+    reports = root / "results" / "reports"
+    reports.mkdir(parents=True)
+    shutil.copy(local, reports / local.name)
     run(root, "-m", "arena.grades")
     assert "Smoke-1" in (root / "results" / "grades.csv").read_text(encoding="utf-8-sig")
     fixed = root / "fixed.npz"
     fixed.chmod(0o600)
     fixed.write_bytes(b"changed")
     run(root, "arena/play_rps.py", "--photos", "--offline")
-    second, = (p for p in (root / "outbox").glob("*.json") if p != local)
-    invalid = json.loads(second.read_bytes())
+    assert list((root / "outbox").iterdir()) == [local]
+    invalid = read_report(local)
     assert invalid["hidden"]["status"] == "invalid"
     assert invalid["score"]["total"] <= 75 and invalid["score"]["hidden_points"] == 0
 

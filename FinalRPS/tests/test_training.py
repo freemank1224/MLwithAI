@@ -1,4 +1,6 @@
 """本机训练与导出回归测试，不接触实际照片、摄像头或模型。"""
+from hashlib import sha256
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -9,6 +11,7 @@ import numpy as np
 from torch import nn
 
 from arena import capture, training
+from arena.design import validate_design
 
 
 class TrainingTests(unittest.TestCase):
@@ -51,11 +54,60 @@ class TrainingTests(unittest.TestCase):
                             nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Linear(2, 3))
         path = training.export(net, data)
         original = path.read_bytes()
+        details = path.with_name("design.json").read_bytes()
+        self.assertIsNone(json.loads(details)["training"])
         training.export(net, training.load_data("demo"))
         with self.assertRaises(ValueError):
             training.export(nn.Sequential(nn.Conv2d(3, 3, 3)), data)
         self.assertEqual(path.read_bytes(), original)
+        self.assertEqual(path.with_name("design.json").read_bytes(), details)
         self.assertEqual((self.root / "submissions/current.txt").read_text(), "0123\n")
+
+    def test_training_summary_is_bound_to_export_and_keeps_only_numeric_details(self):
+        class PrivateStudentLayer(nn.Module):
+            def forward(self, x):
+                return x
+
+        self.write_samples()
+        samples = training.load_data("0123")
+        shared = nn.ReLU()
+        model = nn.Sequential(
+            nn.Conv2d(3, 6, 3, stride=2, padding=1, groups=3), shared, nn.MaxPool2d(2),
+            nn.Dropout2d(0.2), nn.AdaptiveAvgPool2d(1), shared, PrivateStudentLayer(),
+            nn.Flatten(), nn.Linear(6, 3),
+        )
+        model, scores = training.fit(model, samples, epochs=1, batch_size=3, lr=0.002)
+        path = training.export(model, samples)
+        digest = sha256(path.read_bytes()).hexdigest()
+        design = json.loads(path.with_name("design.json").read_bytes())
+        validate_design(design, digest)
+        self.assertEqual(design["model_sha256"], digest)
+        self.assertEqual(design["parameters"], sum(p.numel() for p in model.parameters()))
+        self.assertEqual(design["training"], {
+            "epochs": 1, "batch_size": 3, "lr": 0.002, "optimizer": "Adam",
+            "loss": "CrossEntropyLoss", "best_epoch": 1,
+            "val_accuracy": (scores.argmax(1) == samples.val[1]).sum().item() / 3,
+            "train_counts": [1, 1, 1], "val_counts": [1, 1, 1],
+        })
+        self.assertEqual(design["layers"], [
+            {"type": "Conv2d", "in": 3, "out": 6, "kernel": [3, 3], "stride": [2, 2],
+             "padding": [1, 1], "groups": 3},
+            {"type": "ReLU"}, {"type": "MaxPool2d", "kernel": [2, 2], "stride": [2, 2]},
+            {"type": "Dropout2d", "p": 0.2}, {"type": "AdaptiveAvgPool2d", "output": [1, 1]},
+            {"type": "ReLU"}, {"type": "Other"}, {"type": "Flatten"},
+            {"type": "Linear", "in": 6, "out": 3},
+        ])
+        with self.assertRaises(ValueError):
+            validate_design(design, "0" * 64)
+        for changes in ({"best_epoch": 2}, {"lr": float("inf")}, {"optimizer": "代码"},
+                        {"val_counts": [1, 1]}, {"val_accuracy": True}, {"path": "data/"}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                validate_design({**design, "training": {**design["training"], **changes}}, digest)
+        for changes in ({"type": "MyClass"}, {"type": "ReLU", "src": "code"},
+                        {"type": "Dropout", "p": float("nan")},
+                        {"type": "Linear", "in": True, "out": 3}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                validate_design({**design, "layers": [*design["layers"], changes]}, digest)
 
     def test_capture_saves_only_central_square_on_request(self):
         frame = np.zeros((64, 128, 3), dtype=np.uint8)

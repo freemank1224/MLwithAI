@@ -12,6 +12,7 @@ import onnx
 from onnx import TensorProto, helper, numpy_helper
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from arena.design import validate_design
 from arena.model import LABELS, Predictor, preprocess
 from arena import fixed, freeze
 
@@ -58,6 +59,55 @@ class ModelTest(unittest.TestCase):
         self.assertAlmostEqual(sum(result.probs), 1)
         self.assertGreater(result.elapsed_ms, 0)
         np.testing.assert_array_equal(result.features, image[0])
+
+    def test_legacy_design_from_onnx_without_sidecar(self):
+        predictor = self.load()
+        validate_design(predictor.design, predictor.sha256)
+        self.assertEqual(predictor.design, {
+            "model_sha256": predictor.sha256, "parameters": 9, "training": None,
+            "layers": [
+                {"type": "Conv2d", "in": 3, "out": 3, "kernel": [1, 1],
+                 "stride": [1, 1], "padding": [0, 0]},
+                {"type": "AdaptiveAvgPool2d", "output": [1, 1]},
+                {"type": "Flatten"},
+            ],
+        })
+
+    def test_legacy_design_excludes_feature_branch_and_private_names(self):
+        tensors = [
+            numpy_helper.from_array(np.ones((6, 1, 3, 3), np.float32), "private_filters"),
+            numpy_helper.from_array(np.ones((3, 6), np.float32), "private_weights"),
+            numpy_helper.from_array(np.ones(3, np.float32), "bias"),
+            numpy_helper.from_array(np.array([0], np.int64), "starts"),
+            numpy_helper.from_array(np.array([4], np.int64), "ends"),
+            numpy_helper.from_array(np.array([1], np.int64), "axes"),
+        ]
+        nodes = [
+            helper.make_node("Conv", ["image", "private_filters"], ["conv"], name="private_layer",
+                             group=3, dilations=[2, 2], strides=[2, 2], pads=[2] * 4),
+            helper.make_node("Slice", ["conv", "starts", "ends", "axes"], ["features"]),
+            helper.make_node("Relu", ["conv"], ["relu"]),
+            helper.make_node("MaxPool", ["relu"], ["pool"], kernel_shape=[2, 2], strides=[2, 2]),
+            helper.make_node("GlobalAveragePool", ["pool"], ["avg"]),
+            helper.make_node("Flatten", ["avg"], ["flat"]),
+            helper.make_node("Gemm", ["flat", "private_weights", "bias"], ["logits"], transB=1),
+        ]
+        features = helper.make_tensor_value_info("features", TensorProto.FLOAT, [1, 4, 32, 32])
+        graph = helper.make_graph(nodes, "private_graph", self.model.graph.input,
+                                  [self.model.graph.output[0], features], tensors)
+        self.model.graph.CopyFrom(graph)
+        predictor = self.load()
+        self.assertEqual(predictor.design["parameters"], 54 + 18 + 3)
+        self.assertNotIn("private", str(predictor.design))
+        self.assertEqual(predictor.design["layers"], [
+            {"type": "Conv2d", "in": 3, "out": 6, "kernel": [3, 3], "stride": [2, 2],
+             "padding": [2, 2], "groups": 3, "dilation": [2, 2]},
+            {"type": "ReLU"},
+            {"type": "MaxPool2d", "kernel": [2, 2], "stride": [2, 2]},
+            {"type": "AdaptiveAvgPool2d", "output": [1, 1]},
+            {"type": "Flatten"},
+            {"type": "Linear", "in": 6, "out": 3},
+        ])
 
     def test_external_data_rejected_before_runtime(self):
         weight = self.model.graph.initializer[0]

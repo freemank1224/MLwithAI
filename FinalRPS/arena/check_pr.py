@@ -1,10 +1,10 @@
 """教师在可信主分支运行。只读核对学生作业 PR，不检出或执行提交内容。"""
 import argparse
 from base64 import b64decode
-import json
 import re
 
 from .protocol import MAX_BYTES
+from .report import parse_report
 from .upload import BASE, RECORDS, UPSTREAM, _api, checked_record
 
 _REPO = f"repos/{UPSTREAM}"
@@ -17,7 +17,7 @@ def _snapshot(number):
             or base["repo"]["full_name"].lower() != UPSTREAM.lower()):
         raise ValueError(f"只检查提交到 {UPSTREAM} 的 {BASE} 分支、仍开放的 PR。")
     if pr["changed_files"] != 1:
-        raise ValueError("作业 PR 只能新增一份记录。")
+        raise ValueError("作业 PR 只能新增或更新一份报告。")
     return pr["user"]["login"], base["sha"], pr["head"]["sha"]
 
 
@@ -28,11 +28,12 @@ def read_submission(number: int) -> tuple[str, str, dict]:
     # 使用两端的固定提交读取差异，避免跟随可能随时更新的学生分支。
     diff = _api(f"{_REPO}/compare/{base}...{head}")
     files = diff["files"]
-    if len(files) != 1 or files[0]["status"] != "added":
-        raise ValueError("作业 PR 只能新增一份记录。")
+    if (len(files) != 1 or files[0]["status"] not in ("added", "modified")
+            or "previous_filename" in files[0]):
+        raise ValueError("作业 PR 只能新增或更新一份报告，不得改名。")
     path, sha = files[0]["filename"], files[0]["sha"]
-    if not re.fullmatch(RECORDS + r"[a-f0-9]{64}\.json", path):
-        raise ValueError("文件不在规定的作业记录路径。")
+    if not re.fullmatch(re.escape(RECORDS) + r"RPS-[A-Z0-9_-]{1,32}\.md", path):
+        raise ValueError("文件不在规定的作业报告路径。")
 
     commit = diff["commits"][-1]
     if commit["sha"] != head:
@@ -48,12 +49,14 @@ def read_submission(number: int) -> tuple[str, str, dict]:
     raw = b64decode("".join(blob["content"].split()), validate=True)
     if len(raw) != entry["size"]:
         raise ValueError("实际文件长度不符。")
-    report = json.loads(raw)
+    report = parse_report(raw)
     expected_path, expected_content = checked_record(report)
     if raw != expected_content or path != expected_path:
-        raise ValueError("记录格式或文件名摘要不符。")
-    if _snapshot(number) != (author, base, head):
-        raise ValueError("检查期间提交或主分支已更新，请重新检查。")
+        raise ValueError("报告格式或课程代号与文件名不符。")
+    # 其他同学交作业也会推进 main。只核对本 PR，写入时另检验该代号的旧版本。
+    current_author, _, current_head = _snapshot(number)
+    if (current_author, current_head) != (author, head):
+        raise ValueError("检查期间提交已更新，请重新检查。")
     return author, head, report
 
 
