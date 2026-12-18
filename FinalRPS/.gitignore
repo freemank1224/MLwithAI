@@ -4,7 +4,14 @@
 /submissions/
 /outbox/
 /private/
-/hidden/
+# 教师原始素材全部留在本机，仅提交六个分类目录的占位文件。
+/hidden/**
+!/hidden/normal/
+!/hidden/hard/
+!/hidden/*/rock/
+!/hidden/*/paper/
+!/hidden/*/scissors/
+!/hidden/*/*/.gitkeep
 /.test*/
 *.onnx
 *.pt

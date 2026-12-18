@@ -1,6 +1,6 @@
 # 期末作业 · 用 CNN 识别石头、剪刀、布
 
-[训练 Notebook](train.ipynb) · [教师准备测试集](TEACHER.md) · [首次克隆](PORTABLE.md) · [全班设计报告](results/reports/)
+[训练 Notebook](train.ipynb) · [教师采集与测试集准备](TEACHER.md) · [首次克隆](PORTABLE.md) · [全班设计报告](results/reports/)
 
 已克隆课程仓库的同学在仓库根目录运行下面三行。不用下载压缩包。
 

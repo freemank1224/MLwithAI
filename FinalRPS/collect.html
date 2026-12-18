@@ -1,0 +1,1091 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; media-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>手势采集台 · FinalRPS</title>
+<style>
+:root {
+  --ink:#162c36; --text:#364e58; --muted:#647982; --line:#dce5e8; --soft:#f2f6f7;
+  --teal:#007e70; --hover:#00685d; --wash:#e7f8f3; --mint:#72f2cf; --night:#0a202c;
+  --mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  color:var(--ink); background:#f2f6f7;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body,h1,h2,h3,p{margin:0}
+button,input,select{font:inherit;color:inherit}
+button,select{cursor:pointer}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;border:1px solid transparent;background:none;padding:0 14px;min-height:40px;border-radius:10px;font-size:14px;font-weight:550;transition:background .15s,border-color .15s,color .15s}
+button:disabled{cursor:default;color:#86979c}
+button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:3px solid #27bfb9;outline-offset:3px}
+button:enabled:active{transform:translateY(1px)}
+svg{display:block;flex-shrink:0}
+.i{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.row,header,.brand,.actions,h2,.connection,.inline,.btns{display:flex;align-items:center;gap:10px}
+.row{justify-content:space-between}
+.primary,.mint{background:var(--teal);color:white}
+.primary:enabled:hover{background:var(--hover)}
+.primary:disabled{background:#e5ecee;color:#788d94}
+.outline{background:white;border-color:var(--line);color:var(--text)}
+.outline:enabled:hover,.ghost:enabled:hover{background:var(--soft);color:var(--teal)}
+.ghost{color:var(--text);padding:0 10px}
+.ghost.small,.small{min-height:34px;font-size:13px;padding:0 9px;gap:6px}
+.square{padding:0;width:36px;min-height:36px}
+.sub{color:var(--muted);font-size:13px;font-weight:400}
+.num,time,code{font-family:var(--mono);font-variant-numeric:tabular-nums}
+time{font-size:14px}
+.wrap{width:min(1200px,93%);margin:auto}
+.top{background:white;border-bottom:1px solid var(--line)}
+header{height:76px;justify-content:space-between}
+.logo{background:var(--teal);color:white;border-radius:11px;width:39px;height:39px;display:grid;place-items:center}
+.logo svg{width:29px;height:29px}
+h1{font-size:21px;letter-spacing:.02em;font-weight:700}
+.brand{gap:12px}
+.brand small{font:600 15px "Avenir Next","Segoe UI",sans-serif;color:var(--muted);border-left:1px solid var(--line);padding-left:14px;margin-left:2px}
+.actions{gap:16px}
+.connection{font-size:13px;color:#547269;gap:6px}
+.connection .i{width:16px;color:var(--teal)}
+#exportBtn{min-height:42px;padding-inline:19px}
+main.wrap{padding:26px 0 34px}
+.workspace{display:grid;grid-template-columns:minmax(0,1.96fr) minmax(316px,1fr);gap:18px 22px;align-items:stretch}
+.panel{background:white;border:1px solid var(--line);border-radius:18px;box-shadow:0 3px 6px #19394703,0 7px 22px #19394703}
+#viewer{position:relative;overflow:hidden;isolation:isolate;background:#081921;color:white;display:grid;place-items:center;border-radius:18px;min-height:clamp(444px,37vw,480px)}
+#idle{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 45%,#174950 0,#102e3b 46%,#091e2a 88%);display:flex;align-items:center;justify-content:center}
+#idle:before{content:"";position:absolute;inset:0;background-image:linear-gradient(#95ffe30c 1px,transparent 1px),linear-gradient(90deg,#95ffe30c 1px,transparent 1px);background-size:39px 39px;background-position:center;mask-image:radial-gradient(ellipse,#000 30%,#0005 95%)}
+.palm{height:59%;width:60%;position:absolute;top:10%;filter:drop-shadow(0 0 16px #3de4c62e)}
+#intro{position:absolute;bottom:8%;display:grid;justify-items:center;gap:18px}
+#intro p{font-size:15px;font-weight:500;color:#edfafa;letter-spacing:.04em;text-shadow:0 1px 4px #0d282d}
+#viewer .btns{gap:12px;justify-content:center}
+#viewer button{min-height:44px;padding:0 21px}
+.mint{background:var(--mint);color:#053b38;font-weight:650}
+.mint:hover{background:#96fada}
+.glass{background:#e4f5ff0d;border:1px solid #cbe4ed52;color:#f1f9fa}
+.glass:enabled:hover{background:#e4f5ff25}
+.hud{position:absolute;left:21px;right:21px;top:19px;display:flex;align-items:center;justify-content:space-between;pointer-events:none;color:#c4dce3;font-size:13px;letter-spacing:.02em}
+.indicator,.format,.hud-info{display:flex;align-items:center;gap:8px}
+.indicator{border-radius:24px;font-size:12px;padding:5px 12px;background:#06151fb3;color:#e2f1f5;border:1px solid #d0ffff1c}
+.indicator:before{content:"";height:7px;width:7px;border-radius:50%;background:#9cb4bc}
+[data-mode=live] .indicator:before,[data-mode=edit] .indicator:before{background:var(--mint)}
+[data-mode=record] .indicator:before{background:#ff655a;box-shadow:0 0 0 4px #f5585829}
+.hud-info{font-size:12px;font-family:var(--mono);text-shadow:0 1px 5px #0009}
+.hud-info .i{width:16px}
+video{display:block;position:absolute;width:100%;height:100%;object-fit:contain;background:#081921}
+#crop{position:absolute;pointer-events:none;box-shadow:0 0 0 100vmax #06131e92;outline:1px solid #e7ffff4d}
+.corner{border:solid var(--mint);position:absolute;width:25px;height:25px}
+.corner:nth-child(1){top:0;left:0;border-width:3px 0 0 3px}
+.corner:nth-child(2){top:0;right:0;border-width:3px 3px 0 0}
+.corner:nth-child(3){bottom:0;left:0;border-width:0 0 3px 3px}
+.corner:nth-child(4){bottom:0;right:0;border-width:0 3px 3px 0}
+#crop:after{content:"";position:absolute;inset:calc(50% - 10px);background:linear-gradient(#fffa,#fffa) no-repeat center/1px 20px,linear-gradient(#fffa,#fffa) no-repeat center/20px 1px}
+#liveBar{position:absolute;inset:auto 0 0;padding:35px 14px 21px;background:linear-gradient(transparent,#06151fd9)}
+#viewer #recordBtn{background:white;color:var(--ink);gap:10px;font-weight:600}
+#recordBtn:before{content:"";width:14px;height:14px;background:#ee4f49;border-radius:50%}
+[data-mode=record] #recordBtn:before{border-radius:3px}
+#clock{font-size:18px;color:#fff}
+#busy{position:absolute;inset:0;display:grid;place-content:center;gap:14px;justify-items:center;background:#071d29ba;font-size:14px}
+#busy:before{content:"";width:26px;height:26px;border-radius:50%;border:3px solid #fff3;border-top-color:var(--mint);animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#settings{grid-area:1/2;padding:24px;display:flex;flex-direction:column;gap:19px;min-min-height:clamp(444px,37vw,480px)}
+h2{font-size:18px;font-weight:680;letter-spacing:.015em}
+h2 .i{color:var(--teal);width:21px;height:21px;stroke-width:1.9}
+.settingTitle{font-weight:550;font-size:14px;display:block;margin-bottom:9px;color:var(--text)}
+.switch,.choices{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.switch{background:#eef3f5;padding:4px;border-radius:10px}
+.switch button{color:var(--muted);border-radius:7px;min-height:35px}
+.switch button[aria-pressed=true]{background:white;color:var(--teal);box-shadow:0 1px 4px #17343d1c}
+.choices{grid-template-columns:repeat(3,1fr);gap:10px}
+.choices button{position:relative;min-height:83px;flex-direction:column;gap:5px;color:var(--text);border-color:var(--line);border-radius:12px}
+.choices .i{width:32px;height:32px;stroke-width:1.55}
+.choices button[aria-pressed=true]{color:var(--teal);background:var(--wash);border-color:#0d9d89;box-shadow:0 0 0 .5px #0d9d89}
+.choices button[aria-pressed=true]:after{content:"";width:6px;height:6px;border-radius:50%;background:#0d9d89;position:absolute;right:8px;top:8px}
+.choices button:hover{border-color:var(--teal)}
+.stepper{display:flex;align-items:center;height:37px;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.stepper button{min-height:100%;border-radius:0;padding:0 8px;font-size:19px;font-weight:400;color:var(--text)}
+.stepper button:hover{background:var(--soft)}
+.stepper input{width:44px;border:0;border-inline:1px solid var(--line);background:white;text-align:center;font-size:15px;font-weight:600;appearance:textfield;border-radius:0}
+input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{appearance:none}
+.stepper input:focus-visible{outline-offset:-2px}
+.countLabel{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:550}
+.format{font:13px var(--mono);color:var(--text);gap:8px}
+.format b{padding:3px 7px;border-radius:5px;font-size:12px;background:#edf3f4;color:#42616b}
+#settings .lower{margin-top:auto}
+#addFrames{width:100%;font-size:15px;min-height:47px;margin-top:19px}
+#addFrames:disabled{background:#e3eded;color:#678489}
+#editPanel{grid-area:2/1;padding:18px 22px}
+#editPanel .row{flex-wrap:wrap}
+#editPanel h2{font-size:16px}
+#timeline{position:relative;height:64px;margin:17px 8px;touch-action:none;cursor:crosshair;user-select:none;isolation:isolate}
+#film{position:absolute;display:flex;overflow:hidden;inset:2px 0;border-radius:6px;background:#d5e2e6}
+#film img{width:0;flex:1;object-fit:cover;pointer-events:none}
+#selection{position:absolute;inset:0 0 0 0;border-block:3px solid #23d6b4;pointer-events:none}
+#film:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#061f2eb8 0 var(--l),transparent var(--l) var(--r),#061f2eb8 var(--r))}
+.handle{position:absolute;top:0;bottom:0;min-height:30px;width:16px;padding:0;border-radius:5px;background:#23d6b4;transform:translateX(-50%);cursor:ew-resize;z-index:2}
+.handle:before{content:"";height:18px;width:2px;background:#164f4b;border-radius:2px}
+.handle:after{content:"";position:absolute;inset:-5px}
+#playhead{position:absolute;top:-3px;bottom:-3px;left:0;width:2px;box-shadow:0 0 3px #000a;background:white;pointer-events:none}
+#playhead:after{content:"";border:5px solid transparent;border-top:8px solid white;position:absolute;left:-4px}
+.cut{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted)}
+.cut input{border:1px solid var(--line);border-radius:7px;background:white;padding:7px;text-align:center;font:14px var(--mono);width:79px;color:var(--ink)}
+#preview{grid-area:2/2;padding:18px 22px;min-width:0;display:flex;flex-direction:column;gap:12px}
+#samples{display:grid;grid-template-columns:repeat(auto-fill,minmax(45px,1fr));gap:6px;overflow-y:auto;max-height:126px;padding-right:3px;align-content:start}
+#samples img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px}
+#progress{margin-top:22px;padding:21px 25px 20px}
+#progressHeading{margin-bottom:13px}
+.chip{border-radius:7px;padding:3px 9px;background:var(--wash);color:var(--teal);font-size:13px;font-weight:550;white-space:nowrap}
+.groupRow{display:grid;grid-template-columns:minmax(80px,11%) repeat(3,1fr);align-items:center;gap:3%;padding:15px 0;border-top:1px solid #e7edef}
+.groupRow h3{font-size:14px;font-weight:580}
+.meter{display:grid;grid-template-columns:24px 1fr auto;grid-template-rows:auto 5px;column-gap:9px;row-gap:6px;font-weight:500;text-align:left;min-height:41px;padding:0 5px;white-space:normal}
+.meter .i{grid-row:span 2;width:23px;height:23px;color:#637983;stroke-width:1.5}
+.meter:hover,.meter:hover .i{color:var(--teal)}
+.meter .num{font-size:13px;color:var(--muted)}
+.meter b{font-size:14px;color:var(--ink)}
+.track{height:5px;grid-column:2/4;border-radius:4px;background:#eaf0f1;overflow:hidden}
+.track span{display:block;height:100%;background:#13ae93;border-radius:4px}
+.groupRow:last-child{padding-bottom:4px}
+#progressNote{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+#progressNote .i{width:16px}
+#note{order:4;grid-column:1/-1;padding:12px 15px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;border-radius:12px;background:#dff6ee;color:#00685d}
+#note.warn,.warn{color:#884318;background:#fff4e5}
+dialog{border:0;border-radius:18px;padding:24px;color:var(--ink);width:min(480px,94vw);max-height:89vh;box-shadow:0 30px 90px #071f3644}
+dialog::backdrop{background:#0b213c66;backdrop-filter:blur(3px)}
+dialog .row{margin-bottom:15px}
+dialog p,dialog li{font-size:14px;color:var(--text);margin-block:10px}
+dialog ol{padding-left:20px}
+dialog code{font-size:13px;color:var(--teal);font-weight:600}
+dialog .primary,dialog .outline.full{width:100%;min-height:44px;margin-top:12px}
+dialog .warn{border-radius:8px;font-size:13px;padding:10px 13px}
+#gallery{width:min(650px,94vw)}
+#tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:8px;max-height:50vh;overflow:auto;padding:3px}
+#tiles button{position:relative;padding:0;overflow:hidden}
+#tiles button[aria-pressed=true]{outline:3px solid var(--teal);outline-offset:-3px}
+#tiles button[aria-pressed=true]:after{content:'✓';position:absolute;top:0;right:0;background:var(--teal);color:white;border-radius:0 0 0 6px;width:22px}
+#tiles img{width:100%;height:auto}
+#gallery .row:last-child{margin:16px 0 0}
+#removeFrames:enabled{background:#feefed;color:#b63f32}
+#directoryLine{padding:11px;background:var(--soft);border-radius:10px;display:flex;align-items:center;justify-content:space-between;margin-top:14px;gap:6px}
+dialog button:disabled{opacity:.7}
+@media(max-width:970px){
+  .wrap{width:94%}.workspace{gap:16px;grid-template-columns:minmax(0,1fr) 305px}
+  #settings{padding:19px;gap:16px}.connection{display:none}
+  .groupRow{gap:2%}.hud{left:16px;right:16px;top:15px}
+  #viewer button{padding:0 15px}
+}
+@media(max-width:770px){
+  .wrap{width:min(94%,625px)}header{height:64px}.brand{gap:8px}.brand small,.actions .label{display:none}
+  h1{font-size:18px}.logo{width:34px;height:34px}.actions{gap:4px}#exportBtn{min-height:38px;padding:0 12px}
+  main.wrap{padding-top:15px}.workspace{grid-template-columns:1fr;gap:14px}
+  #viewer{min-height:clamp(340px,82vw,409px)}#viewer button{padding:0 14px;font-size:14px}
+  #intro{gap:14px;bottom:7%}#intro p{font-size:14px}.palm{height:55%}
+  #settings,#editPanel,#preview{grid-area:auto}#preview{padding:14px}#settings{min-height:auto;gap:14px}.choices button{min-height:73px}.settingTitle{margin-bottom:7px}
+  #progress{margin-top:14px;padding:18px}
+  #progressHeading{align-items:flex-start;gap:7px;flex-wrap:wrap}
+  #progressNote{font-size:12px} .groupRow{grid-template-columns:repeat(3,1fr);gap:10px}
+  .groupRow h3{grid-column:span 3}
+  .meter{grid-template-columns:1fr auto;gap:6px;padding:0}
+  .meter .i{display:none}.meter .num,.meter b{font-size:11px}.meter{font-size:13px}
+  .track{grid-column:span 2}#editPanel{padding:14px}.cut{gap:4px}.cut input{width:64px;padding:6px 3px}
+  .hud-info{font-size:11px}.sub{font-size:12px}
+}
+@media(max-width:390px){#viewer .btns{gap:7px}#viewer button{padding:0 10px}#settings{padding:16px}#exportBtn{padding:0 8px}.brand h1{font-size:16px}.meter .num,.meter b{font-size:10px}.groupRow{gap:6px}.meter{font-size:12px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+ <defs>
+  <symbol id="camera" viewBox="0 0 24 24"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l5-3q1-.5 1 1v8q0 1.5-1 1l-5-3"/></symbol>
+  <symbol id="upload" viewBox="0 0 24 24"><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4M7 8l5-5 5 5M12 3v12"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+  <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5m0-9v.6"/></symbol>
+  <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 5 2.2Q12 12.5 12 14m0 2.7v.15"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2q5 3 9 3v6q0 7-9 11-9-4-9-11V5q4 0 9-3Z"/><path d="m8 12 3 3 5-6"/></symbol>
+  <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 6h3m5 0h10M3 12h11m5 0h2M3 18h5m5 0h8"/><circle cx="8.5" cy="6" r="2.3"/><circle cx="16.5" cy="12" r="2.3"/><circle cx="10.5" cy="18" r="2.3"/></symbol>
+  <symbol id="cropIcon" viewBox="0 0 24 24"><path d="M3 9V5q0-2 2-2h4m6 0h4q2 0 2 2v4m0 6v4q0 2-2 2h-4m-6 0H5q-2 0-2-2v-4"/><rect x="8" y="8" width="8" height="8" rx="1"/></symbol>
+  <symbol id="layers" viewBox="0 0 24 24"><path d="m12 2 10 5.5L12 13 2 7.5 12 2Zm-10 10 10 5.5L22 12M2 16.5 12 22l10-5.5"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2ZM2 10h20"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="cut" viewBox="0 0 24 24"><circle cx="5" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><path d="M7.2 7.2 21 21M7.2 16.8 21 3"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="m6 4 14 8-14 8Z" fill="currentColor"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14m8-14v14"/></symbol>
+  <symbol id="rock" viewBox="0 0 32 32"><path d="M6 15V9a2.6 2.6 0 0 1 5.2 0v3-5a2.6 2.6 0 0 1 5.2 0v5-4a2.6 2.6 0 0 1 5.2 0v5-2.5a2.5 2.5 0 0 1 5 0v8q0 5-4 8l-.4 1.5H10l-.3-2Q5 23 5 18v-2q0-2.5 2.8-2.5h9.5q2.4 4.8-5 5.5h-1q4 1.2 4 5.2M21.6 13v2q0 3.5-3.7 2m8.6-1.7q-.4 4.7-5 .9"/></symbol>
+  <symbol id="paper" viewBox="0 0 32 32"><path d="M10 18V7a2 2 0 0 1 4 0v7-9.5a2.1 2.1 0 0 1 4.2 0V14 6a2 2 0 0 1 4 0v9-5.6a2 2 0 1 1 4 0V19q0 4.3-3.7 7L22 29H12l-.7-2L4 17.6q-1.4-2.3.6-3.3 1.5-1 3.1.7L10 18Zm0 0q7-.8 7 5"/></symbol>
+  <symbol id="scissors" viewBox="0 0 32 32"><path d="m10 15-3-10q-.5-2 1.5-2.6 1.7-.5 2.5 1.4L16 15l5-11q1-2 3-.9 1.2.9.7 2.5L21 15q2-1 3 1l1.5 3q1.7 3.3-3.5 8l-.2 2H11l-.3-2Q6 24 6 19v-1.5Q6 15 9 15h7q2 0 2 2 0 3-6 3 4 1 4 5m5-10q-4-1-3 3l1.6 3q1.5 2.2 3.6.4M21 15l2 4q1 2.2 2.5 1"/></symbol>
+ </defs>
+</svg>
+<div class="top"><header class="wrap">
+ <div class="brand"><div class="logo"><svg class="i" viewBox="0 0 32 32"><path d="M4 12V7q0-3 3-3h5m8 0h5q3 0 3 3v5m0 8v5q0 3-3 3h-5m-8 0H7q-3 0-3-3v-5"/><path d="m9 18 5 5 7-2 2-6m-4 3 1-8m-4 8V8m-3 10-2-7" stroke-width="2.3"/></svg></div><h1>手势采集台</h1><small>FinalRPS</small></div>
+ <div class="actions"><span class="connection"><svg class="i"><use href="#shield"/></svg>仅在本机处理</span>
+ <button id="guideBtn" class="ghost" aria-label="操作指南"><svg class="i"><use href="#help"/></svg><span class="label">操作指南</span></button>
+ <button id="exportBtn" class="primary"><svg class="i"><use href="#download"/></svg>导出数据集</button></div>
+</header></div>
+<main class="wrap">
+ <div class="workspace">
+  <section id="viewer" data-mode="idle" aria-label="视频取景器">
+   <div id="idle">
+    <svg class="palm" viewBox="0 0 300 270" fill="none" aria-hidden="true">
+     <defs>
+      <radialGradient id="glow"><stop stop-color="#45e8bf" stop-opacity=".21"/><stop offset="1" stop-color="#45e8bf" stop-opacity="0"/></radialGradient>
+      <linearGradient id="outline" x2="0" y2="1"><stop stop-color="#8bfadd"/><stop offset=".83" stop-color="#38d3bb"/><stop offset="1" stop-color="#44dec7" stop-opacity=".18"/></linearGradient>
+      <path id="palmOutline" d="M114 241q0-18-14-32l-29-36c-7-8-13-19-22-26-10-8-5-20 7-19 16 1 27 16 38 26q4 3 3-5L78 74q-4-17 7-20c8-2 12 4 15 13l17 53q3 6 4-1l-6-74q-2-17 10-18t13 15l7 73q2 6 4-1l5-63q1-16 13-15 12 1 10 17l-4 73q1 5 4 0l15-48q4-13 14-10t7 16l-14 55q-2 12-4 26-1 18-10 37l-9 19q-3 7-3 20"/>
+      <clipPath id="handClip"><use href="#palmOutline"/></clipPath>
+      <pattern id="points" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2.5" cy="2.5" r=".65" fill="#91f3e1" opacity=".51"/></pattern>
+      <g id="joint"><circle r="5.8" fill="#36e4be" opacity=".2"/><circle r="3.2" fill="#0d746e" stroke="#8bffde" stroke-width="1.2"/><circle r="1.3" fill="white"/></g>
+     </defs>
+     <circle cx="150" cy="135" r="129" fill="url(#glow)"/>
+     <path stroke="#68c6bb" opacity=".35" stroke-dasharray="2 5" d="M18 135H282M150 4V266"/>
+     <circle cx="150" cy="135" r="107" stroke="#5bcab4" stroke-dasharray="1.5 5" opacity=".28"/>
+     <path d="M24 64V34q0-7 7-7h29m180 0h29q7 0 7 7v30m0 142v30q0 7-7 7h-29m-180 0H31q-7 0-7-7v-30" stroke="#7ad8c8" stroke-width="2" opacity=".78"/>
+     <g transform="translate(10 0)">
+     <use href="#palmOutline" fill="#2bc0aa" fill-opacity=".1" stroke="url(#outline)" stroke-width="1.6"/>
+     <use href="#palmOutline" fill="url(#points)"/>
+     <g clip-path="url(#handClip)" stroke="#61f5cf" stroke-width=".75" opacity=".51">
+      <path d="m84 54 16 17-17 12 23 10-16 14 24 6-18 16 15 3-14 20 16 30-13 28 31-11-17 43 32-17 27 17-11-42 20 12-6-33 22-38-14-1 14-24-19 5 22-25-13-3 24-14M116 41l24 19-21 14 23 13-23 16 25 12-13 17-10-13 21-14m15-64 19 26-25 12 22 10-25 9 25 9-13 27-12-19m-51 38 34-21-18 50 47-48 2 66-51-68 65 47-45 20 53-60-24-5 16-7M43 140l25 1 2 32 20-22-1 38 24-7 30 39 19-21 14-21-16-45"/>
+     </g>
+     <g stroke="#72fbd2" stroke-width="1.8" stroke-linecap="round" opacity=".9"><path d="m143 221-30-39-23-23-18-14-17-8m88 84-32-89-10-32-7-21-7-17m24 70h20l-2-40-2-29-1-27m17 185-12-89 29 2 1-36 3-27 2-26m-23 176 17-87 24 5 7-24 6-20 6-18m-60 144 41-82"/></g>
+     <g id="joints"></g>
+     </g>
+    </svg>
+    <div id="intro">
+     <p>将手势置于取景框中央</p>
+     <div class="btns"><button class="mint" id="openCamera"><svg class="i"><use href="#camera"/></svg>开启摄像头</button>
+      <button id="importVideo" class="glass"><svg class="i"><use href="#upload"/></svg>导入视频</button></div>
+    </div>
+   </div>
+   <input id="fileInput" type="file" accept="video/*,.webm,.mp4,.mov" hidden>
+   <video id="screen" muted playsinline preload="auto" hidden></video>
+   <div id="crop" hidden><i class="corner"></i><i class="corner"></i><i class="corner"></i><i class="corner"></i></div>
+   <div class="hud"><span class="indicator" id="status">等待采集</span><span class="hud-info"><svg class="i"><use href="#cropIcon"/></svg>1:1 居中裁切</span></div>
+   <div id="liveBar" class="btns" hidden>
+    <time id="clock" hidden>00:00</time><button id="recordBtn">开始录制</button>
+    <button id="switchCamera" class="glass" hidden>切换镜头</button><button id="closeCamera" class="glass">关闭</button>
+   </div>
+   <div id="busy" role="status" hidden>正在读取视频…</div>
+  </section>
+  <section id="editPanel" class="panel" hidden>
+   <div class="row"><h2><svg class="i"><use href="#cut"/></svg>截取片段</h2>
+    <div class="inline"><button class="ghost small" id="resetTrim">保留全段</button><button class="outline small" id="nextClip">更换视频</button></div>
+   </div>
+   <div id="timeline" title="拖动两端截取片段，点击画面定位">
+    <div id="film"></div><div id="selection"></div><div id="playhead"></div>
+    <button class="handle" id="left" aria-label="起点，左右键微调"></button><button class="handle" id="right" aria-label="终点，左右键微调"></button>
+   </div>
+   <div class="row">
+    <button id="playClip" class="ghost small"><svg class="i"><use href="#play"/></svg>播放选段</button>
+    <div class="inline"><label class="cut">从 <input type="number" step=".01" min="0" id="trimStart" aria-label="起始秒数"></label>
+    <label class="cut">到 <input type="number" step=".01" min="0" id="trimEnd" aria-label="结束秒数">秒</label></div>
+    <span class="sub" id="length"></span>
+   </div>
+  </section>
+  <section class="panel" id="preview" hidden><div class="row"><b>抽帧预览</b><span id="sampleStatus" class="sub" aria-live="polite"></span></div><div id="samples"></div>
+  </section>
+  <div id="note" role="status" hidden><span id="message"></span><button id="hideNote" class="ghost square" aria-label="收起提示"><svg class="i"><use href="#close"/></svg></button></div>
+  <section class="panel" id="settings">
+   <h2><svg class="i"><use href="#sliders"/></svg>采集设置</h2>
+   <div><span class="settingTitle">测试分组</span><div class="switch" role="group" aria-label="测试分组">
+    <button data-group="normal" aria-pressed="true">普通组</button><button data-group="hard" aria-pressed="false">困难组</button>
+   </div></div>
+   <div><span class="settingTitle">手势类别</span><div class="choices" role="group" aria-label="手势类别">
+    <button data-label="rock" aria-pressed="true"><svg class="i"><use href="#rock"/></svg>石头</button>
+    <button data-label="paper" aria-pressed="false"><svg class="i"><use href="#paper"/></svg>布</button>
+    <button data-label="scissors" aria-pressed="false"><svg class="i"><use href="#scissors"/></svg>剪刀</button>
+   </div></div>
+   <div class="row"><label for="count" class="countLabel">抽帧数量 <span class="sub">张 / 段</span></label>
+    <div class="stepper"><button aria-label="减少一张" id="minus">−</button><input type="number" min="1" max="100" class="num" id="count" value="20" inputmode="numeric"><button aria-label="增加一张" id="plus">+</button></div>
+   </div>
+   <div class="lower">
+    <div class="row"><span class="countLabel">输出规格</span><span class="format">64 × 64 px <b id="format">WebP</b></span></div>
+    <button id="addFrames" class="primary" disabled><svg class="i"><use href="#plus"/></svg><span>加入数据集</span></button>
+   </div>
+  </section>
+ </div>
+ <section class="panel" id="progress">
+  <div class="row" id="progressHeading"><div class="inline"><h2><svg class="i"><use href="#layers"/></svg>采集进度</h2><span class="chip" id="total">共 0 张</span></div>
+   <span id="progressNote"><svg class="i"><use href="#info"/></svg><span id="balance">每组内三种手势数量需相同，每类最多 100 张</span></span>
+  </div>
+  <div id="matrix"></div>
+ </section>
+</main>
+<dialog id="guide">
+ <div class="row"><h2>手势采集指南</h2><button class="ghost square" data-close aria-label="关闭"><svg class="i"><use href="#close"/></svg></button></div>
+ <ol>
+ <li>先选测试组和手势。每段只拍一种手势，普通组用均匀光线与简洁背景，困难组可换角度、光线或背景。</li>
+ <li>开启摄像头并允许访问。把手放在方框内，开始录制，缓慢移动并保持手势，几秒后停止。也可导入已有视频。</li>
+ <li>拖动时间轴的两个端点，或输入起止秒数。只保留手势清晰的部分，播放选段检查。程序在选段内均匀抽帧，居中裁成 64 × 64。</li>
+ <li>确认预览后点「加入数据集」。在采集进度中点击相应类别，剔除不合适的图片。每组各类各取 1–100 张，组内保持等量。</li>
+ <li>导出时选择 <code>FinalRPS/hidden</code> 或 <code>FinalRPS</code> 直接写入，或将 ZIP 解压到 <code>FinalRPS</code>。在该目录运行 <code>python -m arena.freeze --webp</code> 生成固定测试包。</li>
+ </ol>
+ <p class="sub">所有处理均在本机完成。仅录制画面，不录音。离开网页前请导出图片，浏览器不会保留未保存的样本。固定包包含图片与标签，发布前请确认有权公开素材。</p>
+ <button class="primary" data-close>开始使用</button>
+</dialog>
+<dialog id="exportDialog">
+ <div class="row"><h2><svg class="i"><use href="#download"/></svg>导出数据集</h2><button class="ghost square" data-close aria-label="关闭"><svg class="i"><use href="#close"/></svg></button></div>
+ <p id="exportInfo"></p><p id="exportWarning" class="warn"></p>
+ <div id="direct">
+  <p>选择项目的 <code>FinalRPS</code> 或 <code>hidden</code> 目录。图片将按分组和手势自动归档，已有照片会计入进度。</p>
+  <div id="directoryLine"><span id="directoryName" class="sub">未选择目录</span><button id="chooseFolder" class="small outline"><svg class="i"><use href="#folder"/></svg>选择目录</button></div>
+  <button id="writeFolder" class="primary" disabled>写入所选目录</button>
+ </div>
+ <p id="zipInfo" class="sub"></p>
+ <button id="downloadZip" class="outline full"><svg class="i"><use href="#download"/></svg>下载 ZIP</button>
+ <p id="exportError" role="alert" class="warn" hidden></p>
+</dialog>
+<dialog id="gallery">
+ <div class="row"><h2 id="galleryTitle">查看样本</h2><button class="ghost square" data-close aria-label="关闭"><svg class="i"><use href="#close"/></svg></button></div>
+ <p id="galleryText"></p><div id="tiles"></div>
+ <div class="row"><button class="ghost" id="removeFrames" disabled>移除选中图片</button><button id="goCollect" class="primary">采集此类</button></div>
+</dialog>
+<script>
+const ClipTools = (() => {
+  function recorder(stream) {
+    if (!window.MediaRecorder) throw new Error('浏览器不支持录像，请使用新版 Chrome 或 Edge，或导入本地视频。');
+    for (const mimeType of ['video/mp4', 'video/webm;codecs=vp8', 'video/webm']) {
+      if (MediaRecorder.isTypeSupported(mimeType)) {
+        try { return new MediaRecorder(stream, { mimeType }); } catch { /* 继续尝试可用的编码 */ }
+      }
+    }
+    return new MediaRecorder(stream);
+  }
+
+  function wait(video, event, action) {
+    return new Promise((resolve, reject) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => done(new Error('视频解码超时，请尝试较短的 MP4 或 WebM 视频。')), 12000);
+      function done(error) {
+        clearTimeout(timer);
+        controller.abort();
+        if (error) reject(error);
+        else resolve();
+      }
+      const options = { signal: controller.signal };
+      video.addEventListener(event, () => done(), options);
+      video.addEventListener('error', () => done(new Error('无法读取视频，请换用支持的 MP4 或 WebM 文件。')), options);
+      try { action(); } catch (error) { done(error); }
+    });
+  }
+
+  async function seek(video, time) {
+    if (!video.seeking && video.readyState >= 2 && Math.abs(video.currentTime - time) < 0.00001) return;
+    await wait(video, 'seeked', () => { video.currentTime = Math.max(0, time); });
+  }
+
+  async function load(video, blobURL, elapsed = 0) {
+    video.pause();
+    video.srcObject = null;
+    video.muted = video.playsInline = true;
+    video.preload = 'auto';
+    await wait(video, 'loadeddata', () => { video.src = blobURL; video.load(); });
+    if (!video.videoWidth || !video.videoHeight) throw new Error('视频中没有可用画面。');
+    // 浏览器录制的 WebM 可能没有写入时长，定位到文件末尾让解码器探测。
+    if (!Number.isFinite(video.duration)) {
+      try { await seek(video, 1e8); }
+      catch (error) { if (!elapsed || video.error) throw error; }
+    }
+    const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : elapsed;
+    if (!Number.isFinite(duration) || duration <= 0) throw new Error('无法确定视频时长，请重新录制。');
+    await seek(video, 0);
+    // 部分分段 WebM 在探测时长后会停在尾帧，需要重新载入再抽帧。
+    if (video.currentTime > 0.05) await wait(video, 'loadeddata', () => video.load());
+    return duration;
+  }
+
+  async function extract(video, start, end, count, size, encode, onProgress) {
+    if (!(Number.isInteger(count) && count > 0 && count <= 100 && start >= 0 && end > start && Number.isFinite(end))) {
+      throw new Error('请选择有效片段，并把抽帧数量设为 1 至 100 张。');
+    }
+    video.pause();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d', { alpha: false });
+    ctx.imageSmoothingQuality = 'high';
+    const side = Math.min(video.videoWidth, video.videoHeight);
+    const x = Math.floor((video.videoWidth - side) / 2), y = Math.floor((video.videoHeight - side) / 2);
+    const output = [];
+    for (let i = 0; i < count; i++) {
+      // 每个等长时间段取中点，跳过起止边界。直接读取视频帧，排除预览层的提示和镜像。
+      const time = start + (i + 0.5) * (end - start) / count;
+      await seek(video, time);
+      if (Math.abs(video.currentTime - time) > 0.1) throw new Error('无法定位指定视频帧，请换用可拖动播放的视频。');
+      ctx.drawImage(video, x, y, side, side, 0, 0, size, size);
+      output.push(await encode(canvas));
+      onProgress?.(i + 1, count);
+    }
+    return output;
+  }
+
+  async function thumbnails(video, duration, count) {
+    const frames = await extract(video, 0, duration, count, 96, canvas => canvas.toDataURL('image/jpeg', 0.78));
+    await seek(video, 0);
+    return frames;
+  }
+
+  function sample(video, start, end, count, onProgress) {
+    function encode(canvas) {
+      return new Promise((resolve, reject) => {
+        // 浏览器无法输出 WebP 时，Canvas 默认返回 PNG。
+        canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('图片编码失败，请重试。')), 'image/webp', 0.94);
+      });
+    }
+    return extract(video, start, end, count, 64, encode, onProgress);
+  }
+
+  return { recorder, seek, load, sample, thumbnails };
+})();
+const DatasetIO = (() => {
+  const keys = ['normal', 'hard'].flatMap(group => ['rock', 'paper', 'scissors'].map(label => group + '/' + label))
+  const image = /\.(webp|jpe?g|png)$/i
+
+  async function choose() {
+    if (!globalThis.showDirectoryPicker) throw new Error('此浏览器不支持直接写入文件夹，请下载 ZIP。')
+    const dir = await showDirectoryPicker({mode:'readwrite'})
+    return dir.name === 'hidden' ? dir : dir.getDirectoryHandle('hidden', {create:true})
+  }
+
+  async function folder(root, key, create) {
+    try {
+      for (const part of key.split('/')) root = await root.getDirectoryHandle(part, {create})
+      return root
+    } catch (error) {
+      if (create || error.name !== 'NotFoundError') throw error
+    }
+  }
+
+  async function scan(root) {
+    const counts = {}
+    for (const key of keys) {
+      counts[key] = 0
+      const dir = await folder(root, key, false)
+      if (dir) for await (const entry of dir.values()) {
+        if (entry.kind === 'file' && image.test(entry.name)) counts[key]++
+      }
+    }
+    return counts
+  }
+
+  function check(items) {
+    const seen = new Set(), count = {}
+    for (const {key, name, blob} of items) {
+      if (!keys.includes(key) || !image.test(name) || /[\\/:*?"<>|\x00-\x1f]/.test(name) || !blob?.size)
+        throw new Error('图片或分类路径无效。')
+      const id = key + '/' + name.toLowerCase()
+      if (seen.has(id)) throw new Error('文件名重复，请重新抽帧。')
+      seen.add(id)
+      count[key] = (count[key] || 0) + 1
+      if (count[key] > 100) throw new Error(key + ' 最多保存 100 张。')
+    }
+  }
+
+  async function save(root, items) {
+    check(items)
+    const counts = await scan(root), dirs = {}, pending = []
+    for (const key of keys) dirs[key] = await folder(root, key, true)
+    // 全部检查通过才写入。中断后重试时，仅跳过内容相同的图片。
+    for (const {key, name, blob} of items) {
+      const dir = dirs[key]
+      let handle
+      try { handle = await dir.getFileHandle(name) }
+      catch (error) { if (error.name !== 'NotFoundError') throw error }
+      if (handle) {
+        const f = await handle.getFile()
+        if (f.size === blob.size) {
+          const a = new Uint8Array(await f.arrayBuffer()), b = new Uint8Array(await blob.arrayBuffer())
+          if (a.every((v, i) => v === b[i])) continue
+        }
+        throw new Error(name + ' 已存在且内容不同，未覆盖。')
+      }
+      if (++counts[key] > 100) throw new Error(key + ' 加上已有照片将超过 100 张。')
+      pending.push({dir, name, blob})
+    }
+    for (const {dir, name, blob} of pending) {
+      const file = await dir.getFileHandle(name, {create:true})
+      let writer
+      try {
+        writer = await file.createWritable({mode:'exclusive'})
+        if ((await file.getFile()).size) throw new Error(name + ' 已被其他程序写入，未覆盖。')
+        await writer.write(blob)
+        await writer.close()
+      } catch (error) {
+        if (writer) {
+          await writer.abort().catch(() => {})
+          // 写入失败后不要留下无法解码的空图片。
+          if ((await file.getFile()).size === 0) await dir.removeEntry(name).catch(() => {})
+        }
+        throw error
+      }
+    }
+    return counts
+  }
+
+  // WebP 已压缩，ZIP 使用 STORE，直接写入每张图片的原始字节。
+  async function zip(items) {
+    check(items)
+    const body = [], index = [], encoder = new TextEncoder()
+    const now = new Date()
+    const date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()
+    const time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >>> 1)
+    let offset = 0, size = 0
+    const crcTable = Uint32Array.from({length:256}, (_, n) => {
+      for (let i = 0; i < 8; i++) n = (n >>> 1) ^ (n & 1 ? 0xedb88320 : 0)
+      return n
+    })
+    function add(path, bytes = new Uint8Array()) {
+      const name = encoder.encode('hidden/' + path)
+      let crc = 0xffffffff
+      for (const byte of bytes) crc = crcTable[(crc ^ byte) & 255] ^ (crc >>> 8)
+      const local = new Uint8Array(30 + name.length), h = new DataView(local.buffer)
+      h.setUint32(0, 0x04034b50, true)
+      h.setUint16(4, 20, true)
+      h.setUint16(6, 0x800, true)
+      h.setUint16(10, time, true)
+      h.setUint16(12, date, true)
+      h.setUint32(14, ~crc, true)
+      h.setUint32(18, bytes.length, true)
+      h.setUint32(22, bytes.length, true)
+      h.setUint16(26, name.length, true)
+      local.set(name, 30)
+      const entry = new Uint8Array(46 + name.length), c = new DataView(entry.buffer)
+      c.setUint32(0, 0x02014b50, true)
+      c.setUint16(4, 20, true)
+      entry.set(local.subarray(4, 30), 6)
+      if (path.endsWith('/')) c.setUint32(38, 16, true)
+      c.setUint32(42, offset, true)
+      entry.set(name, 46)
+      body.push(local, bytes)
+      index.push(entry)
+      offset += local.length + bytes.length
+      size += entry.length
+    }
+    for (const key of keys) add(key + '/')
+    for (const {key, name, blob} of items) add(key + '/' + name, new Uint8Array(await blob.arrayBuffer()))
+    const end = new DataView(new ArrayBuffer(22))
+    end.setUint32(0, 0x06054b50, true)
+    end.setUint16(8, index.length, true)
+    end.setUint16(10, index.length, true)
+    end.setUint32(12, size, true)
+    end.setUint32(16, offset, true)
+    return new Blob([...body, ...index, end], {type:'application/zip'})
+  }
+
+  return {choose, scan, save, zip}
+})();
+'use strict'
+const $ = id => document.getElementById(id)
+const all = selector => [...document.querySelectorAll(selector)]
+const icon = name => '<svg class="i" aria-hidden="true"><use href="#' + name + '"/></svg>'
+const groups = {normal:'普通组', hard:'困难组'}
+const labels = {rock:'石头', paper:'布', scissors:'剪刀'}
+const keys = Object.keys(groups).flatMap(g => Object.keys(labels).map(l => g + '/' + l))
+const title = key => groups[key.split('/')[0]] + ' · ' + labels[key.split('/')[1]]
+const clamp = (n, a, b) => Math.max(a, Math.min(b, n))
+const camera = $('screen'), viewer = $('viewer')
+let group = 'normal', label = 'rock', count = 20, mode = 'idle'
+let stream, recording, tick, started, cameraIds = [], clipURL, sampler, duration, start, end
+let pending = [], base = {}, folder, dirty = false
+let frames = [], revision = 0, delay, queue = Promise.resolve(), used = new Set()
+const selection = () => group + '/' + label
+const rangeKey = () => start + '-' + end
+const urlPool = {samples:[], tiles:[]}
+function clearImages(id) {
+  urlPool[id].forEach(url => URL.revokeObjectURL(url))
+  urlPool[id] = []
+  $(id).replaceChildren()
+}
+function thumbnail(id, blob, alt) {
+  const img = new Image()
+  img.src = URL.createObjectURL(blob)
+  urlPool[id].push(img.src)
+  img.alt = alt
+  return img
+}
+function note(text, warn=false) {
+  $('note').hidden = !text
+  $('message').textContent = text
+  $('note').classList.toggle('warn',warn)
+}
+$('hideNote').onclick = () => note('')
+$('guideBtn').onclick = () => $('guide').showModal()
+all('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close())
+$('joints').innerHTML = [[143,221],[113,182],[90,159],[72,145],[55,137],[111,132],[101,100],[94,79],[87,62],
+  [131,132],[129,92],[127,63],[126,36],[160,134],[161,98],[164,71],[166,45],[184,139],[191,115],[197,95],[203,77]]
+  .map(([x,y]) => '<use href="#joint" x="'+x+'" y="'+y+'"/>').join('')
+const format = document.createElement('canvas').toDataURL('image/webp').startsWith('data:image/webp') ? 'WebP' : 'PNG'
+$('format').textContent = format
+
+// 每张图片在加入时确定分类。切换手势不会修改之前的图片。
+function totals(includeDisk=true) {
+  const counts = Object.fromEntries(keys.map(k => [k,includeDisk ? base[k] || 0 : 0]))
+  for (const item of pending) counts[item.key]++
+  return counts
+}
+function balance(counts) {
+  const total = Object.values(counts).reduce((a,b) => a+b,0)
+  const over = keys.find(key => counts[key] > 100)
+  const missing = Object.keys(groups).filter(g => {
+    const values = Object.keys(labels).map(l => counts[g + '/' + l])
+    return !values[0] || new Set(values).size !== 1
+  })
+  if (over) return title(over) + ' 超过 100 张，请减少图片'
+  if (!total) return '每组内三种手势数量需相同，每类最多 100 张'
+  return missing.length ? missing.map(g => groups[g]).join('、') + ' 尚未配平，每类需 1–100 张' : ''
+}
+function updateProgress() {
+  const counts = totals()
+  $('total').textContent = '共 ' + Object.values(counts).reduce((a,b) => a+b,0) + ' 张'
+  $('balance').textContent = balance(counts) || '两组均已配平，可以生成固定测试包'
+  $('matrix').innerHTML = Object.keys(groups).map(g => '<div class="groupRow"><h3>'+groups[g]+'</h3>'+
+    Object.keys(labels).map(l => {
+      const key = g + '/' + l, n = counts[key]
+      return '<button class="meter" data-key="'+key+'" title="查看'+title(key)+'样本">'+icon(l)+
+        '<span>'+labels[l]+'</span><span class="num"><b>'+n+'</b> / 100</span>'+
+        '<span class="track"><span style="width:'+Math.min(100,n)+'%"></span></span></button>'
+    }).join('')+'</div>').join('')
+  updateAdd()
+}
+function updateAdd() {
+  const full = (totals()[selection()] + count > 100)
+  const ready = mode === 'edit' && frames.length === count
+  const added = mode === 'edit' && used.has(rangeKey())
+  $('addFrames').disabled = !ready || full || added
+  $('addFrames').querySelector('span').textContent = added ? '此片段已加入' :
+    full ? '超过上限，最多还能加 ' + Math.max(0,100-totals()[selection()]) + ' 张' :
+    ready ? '加入数据集（' + count + ' 张）' : '加入数据集'
+  $('nextClip').textContent = added ? '采集下一段' : '更换视频'
+}
+function select(g, l) {
+  group = g
+  label = l
+  all('[data-group]').forEach(b => b.setAttribute('aria-pressed', b.dataset.group===group))
+  all('[data-label]').forEach(b => b.setAttribute('aria-pressed', b.dataset.label===label))
+  updateAdd()
+}
+all('[data-group]').forEach(b => b.onclick = () => select(b.dataset.group,label))
+all('[data-label]').forEach(b => b.onclick = () => select(group,b.dataset.label))
+function setCount(n) {
+  count = clamp(Math.round(n) || 1,1,100)
+  $('count').value = count
+  $('minus').disabled = count <= 1
+  $('plus').disabled = count >= 100
+  if (mode === 'edit') schedule()
+  updateAdd()
+}
+$('count').onchange = () => setCount(Number($('count').value))
+$('minus').onclick = () => setCount(count-1)
+$('plus').onclick = () => setCount(count+1)
+$('addFrames').onclick = () => {
+  if ($('addFrames').disabled) return
+  const prefix = 'rps-' + Date.now() + '-' + crypto.getRandomValues(new Uint32Array(1))[0].toString(36)
+  frames.forEach((blob,i) => pending.push({blob, key:selection(),
+    name:prefix+'-'+String(i+1).padStart(3,'0')+(blob.type==='image/webp'?'.webp':'.png')}))
+  used.add(rangeKey())
+  dirty = true
+  camera.pause()
+  updateProgress()
+  note('已加入' + title(selection()) + ' ' + count + ' 张。可继续截取其他片段，或点击「采集下一段」。离开前请导出。')
+}
+
+// 摄像头只请求视频。录制停止后立即释放设备，编辑和抽帧共用本地视频。
+function modeIs(next, busyText='') {
+  mode = next
+  viewer.dataset.mode = next
+  const live = mode === 'live', rec = mode === 'record', edit = mode === 'edit'
+  $('idle').hidden = mode !== 'idle'
+  camera.hidden = !(live || rec || edit)
+  $('crop').hidden = camera.hidden
+  $('status').textContent = ({idle:'等待采集',busy:'准备中',live:'实时取景',record:'录制中',edit:'片段预览'})[mode]
+  $('busy').hidden = mode !== 'busy'
+  $('busy').textContent = busyText
+  $('editPanel').hidden = $('preview').hidden = !edit
+  $('liveBar').hidden = !(live || rec)
+  $('recordBtn').textContent = rec ? '停止录制' : '开始录制'
+  $('closeCamera').hidden = !live
+  $('switchCamera').hidden = !(live && cameraIds.length>1)
+  $('clock').hidden = !rec
+  $('exportBtn').disabled = rec || mode==='busy'
+  $('guideBtn').disabled = rec
+  $('matrix').inert = rec || mode==='busy'
+  updateCrop()
+  updateAdd()
+}
+function updateCrop() {
+  if (!camera.videoWidth || camera.hidden) return
+  const scale = Math.min(viewer.clientWidth/camera.videoWidth, viewer.clientHeight/camera.videoHeight)
+  const side = Math.min(camera.videoWidth, camera.videoHeight) * scale
+  $('crop').style.width = $('crop').style.height = side + 'px'
+}
+new ResizeObserver(updateCrop).observe(viewer)
+camera.onresize = updateCrop
+function stopDevices() {
+  clearInterval(tick)
+  if (stream) stream.getTracks().forEach(t => t.stop())
+  stream = null
+  camera.srcObject = null
+}
+function reset() {
+  stopDevices()
+  clearTimeout(delay)
+  revision++
+  used.clear()
+  frames = []
+  clearImages('samples')
+  $('film').replaceChildren()
+  for (const v of [camera,sampler]) {
+    if (!v) continue
+    v.pause()
+    v.removeAttribute('src')
+    v.load()
+  }
+  sampler = null
+  if (clipURL) URL.revokeObjectURL(clipURL)
+  clipURL = null
+  modeIs('idle')
+}
+async function openCamera(deviceId) {
+  note('')
+  if (!navigator.mediaDevices?.getUserMedia) {
+    note('此浏览器无法访问摄像头。请用新版 Chrome 或 Edge 打开本地网页，或导入视频。',true)
+    return
+  }
+  modeIs('busy','请允许浏览器使用摄像头…')
+  stopDevices()
+  try {
+    const constraints = {width:{ideal:1280},height:{ideal:720}}
+    if (deviceId) constraints.deviceId = {exact:deviceId}
+    stream = await navigator.mediaDevices.getUserMedia({audio:false,video:constraints})
+    camera.srcObject = stream
+    await camera.play()
+    cameraIds = (await navigator.mediaDevices.enumerateDevices().catch(()=>[]))
+      .filter(d => d.kind==='videoinput').map(d => d.deviceId)
+    modeIs('live')
+    stream.getVideoTracks()[0].onended = () => {
+      if (mode==='record') stopRecording()
+      else if (mode==='live') {reset();note('摄像头已断开，可以重新开启或导入视频。',true)}
+    }
+  } catch(error) {
+    reset()
+    note(error.name==='NotAllowedError' ? '未获摄像头权限。请在浏览器和系统设置中允许访问，或导入本地视频。' :
+      '摄像头无法开启，请确认设备已连接且未被占用，或导入本地视频。',true)
+  }
+}
+$('openCamera').onclick = () => openCamera()
+$('switchCamera').onclick = () => {
+  const current = stream.getVideoTracks()[0].getSettings().deviceId
+  openCamera(cameraIds[(cameraIds.indexOf(current)+1)%cameraIds.length])
+}
+$('closeCamera').onclick = reset
+$('importVideo').onclick = () => $('fileInput').click()
+$('fileInput').onchange = event => {
+  const file = event.target.files[0]
+  event.target.value = ''
+  if (file && mode==='idle') loadClip(file)
+}
+function stopRecording() {
+  if (mode!=='record') return
+  clearInterval(tick)
+  modeIs('busy','正在整理录像…')
+  if (recording.state !== 'inactive') recording.stop()
+}
+function startRecording() {
+  const chunks = []
+  try {
+    const rec = ClipTools.recorder(stream)
+    recording = rec
+    rec.ondataavailable = e => {if (e.data.size) chunks.push(e.data)}
+    rec.onerror = () => {rec.onstop = null; reset(); note('录像失败，请检查设备或更换浏览器。',true)}
+    rec.onstop = () => {
+      const elapsed = (performance.now()-started)/1000
+      stopDevices()
+      if (!chunks.length || elapsed < .25) {reset(); note('录像太短，请重新录制几秒。',true); return}
+      loadClip(new Blob(chunks,{type:rec.mimeType || chunks[0].type}),elapsed)
+    }
+    rec.start()
+    started = performance.now()
+    $('clock').textContent = '00:00'
+    tick = setInterval(()=>{
+      const sec = Math.floor((performance.now()-started)/1000)
+      $('clock').textContent = [Math.floor(sec/60),sec%60].map(t=>String(t).padStart(2,'0')).join(':')
+    },200)
+    modeIs('record')
+  } catch(error) {
+    reset()
+    note(error.message,true)
+  }
+}
+$('recordBtn').onclick = () => mode==='record' ? stopRecording() : startRecording()
+async function loadClip(blob, elapsed=0) {
+  note('')
+  modeIs('busy','正在读取视频并生成时间轴…')
+  try {
+    clipURL = URL.createObjectURL(blob)
+    sampler = document.createElement('video')
+    const [seconds] = await Promise.all([camera,sampler].map(v=>ClipTools.load(v,clipURL,elapsed)))
+    duration = seconds
+    start = 0
+    end = duration
+    $('trimStart').max = $('trimEnd').max = duration
+    const poster = await ClipTools.thumbnails(sampler,duration,14)
+    for (const src of poster) {
+      const img = new Image()
+      img.src = src
+      img.alt = ''
+      $('film').append(img)
+    }
+    modeIs('edit')
+    redraw()
+    schedule()
+  } catch(error) {
+    reset()
+    note(error.message || '视频读取失败，请换一个文件。',true)
+  }
+}
+$('nextClip').onclick = () => {
+  if (!used.size && !confirm('还没加入数据集，确定放弃这段视频吗？')) return
+  reset()
+  note('')
+  viewer.scrollIntoView({block:'nearest'})
+}
+
+// 显示视频与抽帧视频分别定位，避免预览时拖动时间轴影响输出。
+function schedule() {
+  const id = ++revision
+  const a=start, b=end, n=count, source=sampler
+  clearTimeout(delay)
+  clearImages('samples')
+  frames = []
+  updateAdd()
+  $('sampleStatus').textContent = '准备抽帧…'
+  delay = setTimeout(() => {
+    queue = queue.then(async () => {
+      if (id!==revision) return
+      try {
+        const result = await ClipTools.sample(source,a,b,n,(done,total) => {
+          if (id!==revision) throw new Error('片段已更新')
+          $('sampleStatus').textContent = '正在抽帧 ' + done + ' / ' + total
+        })
+        if (id!==revision) return
+        frames = result
+        frames.forEach((blob,i) => $('samples').append(thumbnail('samples',blob,'样本 '+(i+1))))
+        $('sampleStatus').textContent = n + ' 张 · ' + (n/(b-a)).toFixed(1) + ' 张/秒'
+        updateAdd()
+      } catch(error) {
+        if (id===revision) {note(error.message,true);$('sampleStatus').textContent = '抽帧失败，请调整选段'}
+      }
+    })
+  },160)
+}
+function movePlayhead() {
+  if (mode!=='edit') return
+  $('playhead').style.left = clamp(camera.currentTime/duration*100,0,100)+'%'
+}
+function redraw() {
+  const l = start/duration*100 + '%', r = end/duration*100 + '%'
+  $('left').style.left = $('selection').style.left = l
+  $('right').style.left = r
+  $('selection').style.right = 100-end/duration*100+'%'
+  $('film').style.setProperty('--l',l)
+  $('film').style.setProperty('--r',r)
+  $('trimStart').value = start.toFixed(2)
+  $('trimEnd').value = end.toFixed(2)
+  $('length').textContent = '已选 ' + (end-start).toFixed(2) + ' / ' + duration.toFixed(2) + ' 秒'
+  movePlayhead()
+}
+function trim(edge, value) {
+  const gap = Math.min(duration,.1)
+  camera.pause()
+  note('')
+  if (edge==='left') start = clamp(value,0,end-gap)
+  else end = clamp(value,start+gap,duration)
+  camera.currentTime = edge==='left' ? start : Math.max(start,end-.03)
+  redraw()
+  schedule()
+}
+for (const [edge,input] of [['left','trimStart'],['right','trimEnd']]) {
+  $(input).onchange = e => {
+    const n = e.target.valueAsNumber
+    if (Number.isFinite(n)) trim(edge,n)
+    else redraw()
+  }
+  $(edge).onkeydown = e => {
+    if (!['ArrowLeft','ArrowRight'].includes(e.key)) return
+    e.preventDefault()
+    trim(edge,(edge==='left'?start:end)+(e.key==='ArrowLeft'?-.05:.05))
+  }
+}
+$('resetTrim').onclick = () => {start=0;end=duration;trim('left',0)}
+const timeline = $('timeline')
+let drag = null
+function scrub(event) {
+  if (!drag) return
+  const rect = timeline.getBoundingClientRect()
+  const t = clamp((event.clientX-rect.left)/rect.width,0,1)*duration
+  if (drag==='seek') {camera.pause();camera.currentTime=t;movePlayhead()}
+  else trim(drag,t)
+}
+timeline.onpointerdown = e => {
+  if (!e.isPrimary || e.button!==0) return
+  drag = e.target.classList.contains('handle') ? e.target.id : 'seek'
+  timeline.setPointerCapture(e.pointerId)
+  if (drag==='seek') scrub(e)
+}
+timeline.onpointermove = scrub
+timeline.onlostpointercapture = () => {drag=null}
+let raf
+function playTick() {
+  movePlayhead()
+  if (camera.paused || mode!=='edit') return
+  if (camera.currentTime>=end) {camera.pause();camera.currentTime=Math.max(start,end-.03)}
+  else raf = requestAnimationFrame(playTick)
+}
+camera.ontimeupdate = movePlayhead
+camera.onplay = () => {
+  if (mode!=='edit') return
+  $('playClip').innerHTML = icon('pause')+'暂停'
+  playTick()
+}
+camera.onpause = camera.onended = () => {
+  cancelAnimationFrame(raf)
+  $('playClip').innerHTML = icon('play')+'播放选段'
+}
+$('playClip').onclick = async () => {
+  if (!camera.paused) {camera.pause();return}
+  if (camera.currentTime < start || camera.currentTime >= end-.05) camera.currentTime = start
+  try {await camera.play()} catch {note('无法播放当前片段，请重新选择视频。',true)}
+}
+
+// 只允许清理本页待导出的图片，绝不在浏览器里删除磁盘上的教师原件。
+let galleryKey
+const marked = new Set()
+function removalLabel() {
+  $('removeFrames').disabled = !marked.size
+  $('removeFrames').textContent = marked.size ? '移除选中 ' + marked.size + ' 张' : '移除选中图片'
+}
+function showGallery(key) {
+  galleryKey = key
+  clearImages('tiles')
+  marked.clear()
+  removalLabel()
+  const items = pending.filter(x=>x.key===key)
+  const onDisk = base[key] || 0
+  $('galleryTitle').textContent = title(key)
+  $('galleryText').textContent = (items.length ? '本页有 ' + items.length + ' 张，点击图片选择需要剔除的帧。' : '本页还没有此类图片。') +
+    (onDisk ? ' 已保存的 '+onDisk+' 张请在本机目录查看。':'')
+  items.forEach((item,i) => {
+    const button = document.createElement('button')
+    button.append(thumbnail('tiles',item.blob,'第 '+(i+1)+' 张'))
+    button.setAttribute('aria-pressed',false)
+    button.onclick = () => {
+      if (marked.has(item)) marked.delete(item)
+      else marked.add(item)
+      button.setAttribute('aria-pressed',marked.has(item))
+      removalLabel()
+    }
+    $('tiles').append(button)
+  })
+  if (!$('gallery').open) $('gallery').showModal()
+}
+$('matrix').onclick = e => {
+  const btn=e.target.closest('[data-key]')
+  if (btn) showGallery(btn.dataset.key)
+}
+$('gallery').onclose = () => {clearImages('tiles');marked.clear()}
+$('removeFrames').onclick = () => {
+  pending = pending.filter(item=>!marked.has(item))
+  dirty = pending.length>0
+  updateProgress()
+  showGallery(galleryKey)
+}
+$('goCollect').onclick = () => {
+  select(...galleryKey.split('/'))
+  $('gallery').close()
+  viewer.scrollIntoView({block:'nearest'})
+}
+function exportDetails() {
+  const n = pending.length
+  $('direct').hidden = !window.showDirectoryPicker
+  $('exportInfo').textContent = '本页待导出 ' + n + ' 张 · 64 × 64 px · ' + format
+  $('directoryName').textContent = folder ? 'hidden/ · 已有 ' + Object.values(base).reduce((a,b)=>a+b,0) + ' 张' : '未选择目录'
+  $('chooseFolder').textContent = folder ? '重新选择' : '选择目录'
+  $('downloadZip').disabled = !n
+  $('writeFolder').disabled = !folder || !n || Object.values(totals()).some(n=>n>100)
+  const reason = balance(totals())
+  $('exportWarning').hidden = !reason || (!n && !!folder)
+  $('exportWarning').textContent = n ? reason + '。可分批保存，配平后再生成固定测试包。' :
+    '请先完成一次录制或导入视频，确认抽帧后点击「加入数据集」。'
+  $('zipInfo').textContent = 'ZIP 仅包含本页待导出的图片。请解压到 FinalRPS 目录，保留其中的 hidden 文件夹。' +
+    (folder && n && balance(totals(false)) ? ' 此 ZIP 单独使用时尚未配平。' : '')
+}
+function exportError(error) {
+  if (error.name==='AbortError') return
+  $('exportError').hidden = false
+  $('exportError').textContent = error.name==='NotAllowedError' ? '没有写入权限。请重新选择目录并允许写入，或下载 ZIP。' : error.message
+}
+let writing = false
+function lockExport(busy) {
+  writing = busy
+  $('exportDialog').querySelectorAll('button').forEach(b => b.disabled=busy)
+  if (busy) $('exportError').hidden = true
+  else exportDetails()
+}
+$('exportDialog').oncancel = e => {if (writing) e.preventDefault()}
+$('exportBtn').onclick = () => {
+  if (mode==='edit') camera.pause()
+  $('exportError').hidden = true
+  exportDetails()
+  $('exportDialog').showModal()
+}
+$('chooseFolder').onclick = async () => {
+  lockExport(true)
+  try {
+    const dir = await DatasetIO.choose()
+    const counts = await DatasetIO.scan(dir)
+    folder = dir
+    base = counts
+    updateProgress()
+  } catch(error) {exportError(error)}
+  finally {lockExport(false)}
+}
+$('writeFolder').onclick = async () => {
+  lockExport(true)
+  $('writeFolder').textContent = '正在写入…'
+  try {
+    const n = pending.length
+    base = await DatasetIO.save(folder,pending)
+    pending = []
+    dirty = false
+    updateProgress()
+    $('exportDialog').close()
+    note('已写入 hidden 目录，共新增 ' + n + ' 张。'+ (balance(base) || '两组已配平，可运行 python -m arena.freeze --webp。'))
+  } catch(error) {exportError(error)}
+  finally {lockExport(false);$('writeFolder').textContent = '写入所选目录'}
+}
+$('downloadZip').onclick = async () => {
+  lockExport(true)
+  try {
+    const zip = await DatasetIO.zip(pending)
+    const link = document.createElement('a')
+    link.download = 'hidden.zip'
+    link.href = URL.createObjectURL(zip)
+    document.body.append(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(link.href),60000)
+    dirty = false
+    $('exportDialog').close()
+    note('已请求下载 hidden.zip（'+pending.length+' 张）。请确认下载完成，解压到 FinalRPS 目录。')
+  } catch(error) {exportError(error)}
+  finally {lockExport(false)}
+}
+window.addEventListener('beforeunload', e => {
+  if (dirty || writing || mode==='record' || (mode==='edit'&&!used.size)) {
+    e.preventDefault()
+    e.returnValue = true
+  }
+})
+window.addEventListener('pagehide',stopDevices)
+updateProgress()
+</script>
+</body>
+</html>
