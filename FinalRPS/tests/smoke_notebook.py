@@ -42,7 +42,8 @@ def smoke(tmp):
             for number in range(12 if group.endswith("train") else 3):
                 frame = rng.integers(0, 35, (80, 120, 3), dtype=np.uint8)
                 frame[10:70, 30:90, channel] += 120
-                cv2.imencode(".png", frame)[1].tofile(folder / f"{number}.png")
+                ext = ".webp" if group.startswith("hidden/") else ".png"
+                cv2.imencode(ext, frame)[1].tofile(folder / f"{number}{ext}")
 
     kernels = tmp / "jupyter" / "kernels" / "rps-smoke"
     kernels.mkdir(parents=True)
@@ -56,7 +57,7 @@ def smoke(tmp):
     assert sum("image/png" in o.get("data", {}) for c in notebook.cells
                for o in c.get("outputs", [])) >= 2
     print("Notebook 训练、两张诊断图和导出检查已完成。")
-    run(root, "-m", "arena.freeze")
+    run(root, "-m", "arena.freeze", "--webp")
     # 核对两个测试文件均只读。
     for filename in ("fixed.npz", "fixed.sha256"):
         assert not (root / filename).stat().st_mode & 0o200

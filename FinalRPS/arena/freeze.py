@@ -1,4 +1,5 @@
-"""教师准备一次固定测试集。在 FinalRPS 下运行 python -m arena.freeze。"""
+"""教师准备固定测试集。可加 --webp 压缩发布包中的图片。"""
+import argparse
 from hashlib import sha256
 from io import BytesIO
 
@@ -9,7 +10,19 @@ from .model import _samples, _read_image, center_square
 from .protocol import ROOT, LABELS
 
 
-def prepare():
+def _encode_webp(images):
+    encoded = []
+    for frame in images:
+        ok, data = cv2.imencode(".webp", frame, [cv2.IMWRITE_WEBP_QUALITY, 90])
+        if not ok:
+            raise ValueError("无法压缩 WebP 图片，请检查课程 OpenCV 环境。")
+        encoded.append(data)
+    # 不同图片长度不同。只保存字节和各张长度，读取时不需要 pickle。
+    return {"webp": np.concatenate(encoded),
+            "lengths": np.array([data.size for data in encoded], dtype=np.int32)}
+
+
+def prepare(*, webp=False):
     dest = ROOT / "fixed.npz"
     pin = ROOT / "fixed.sha256"
     if dest.exists() or pin.exists() or dest.is_symlink() or pin.is_symlink():
@@ -23,8 +36,8 @@ def prepare():
         if stage == "normal":
             split = len(images)
     buf = BytesIO()
-    np.savez_compressed(buf, frames=np.stack(images), labels=np.array(labels, dtype=np.uint8),
-                        normal_count=split)
+    payload = _encode_webp(images) if webp else {"frames": np.stack(images)}
+    np.savez_compressed(buf, **payload, labels=np.array(labels, dtype=np.uint8), normal_count=split)
     data = buf.getvalue()
     with dest.open("xb") as output:
         output.write(data)
@@ -33,11 +46,15 @@ def prepare():
     dest.chmod(0o444)
     pin.chmod(0o444)
     print(f"已生成 fixed.npz 和 fixed.sha256。普通 {split} 张，困难 {len(images)-split} 张。")
+    print(f"fixed.npz 大小 {len(data) / 1024:.1f} KiB，{'WebP 有损压缩，质量 90' if webp else '保留缩放后的像素'}。")
     print("将这两个文件放入学生的 FinalRPS 目录。教师保留原件，用于核对作业。")
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--webp", action="store_true", help="用 WebP 有损压缩 64×64 测试图片，质量 90")
+    args = parser.parse_args()
     try:
-        prepare()
-    except (OSError, ValueError) as error:
+        prepare(webp=args.webp)
+    except (OSError, ValueError, cv2.error) as error:
         raise SystemExit(str(error))

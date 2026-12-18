@@ -15,4 +15,5 @@
 *.jpg
 *.jpeg
 *.png
+*.[wW][eE][bB][pP]
 /results/grades.csv

@@ -226,7 +226,7 @@ def _samples(directory: Path, stage: str):
         if not folder.is_dir():
             raise ValueError(f"缺少盲测目录 {stage}/{label}。")
         files = [p for p in folder.iterdir()
-                 if p.is_file() and p.suffix.lower() in (".jpg", ".jpeg", ".png")]
+                 if p.is_file() and p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp")]
         counts.append(len(files))
         if not 1 <= len(files) <= 100 or counts[0] != len(files):
             raise ValueError(f"{stage} 每类应有相同数量的图片，每类 1 至 100 张。")

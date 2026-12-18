@@ -142,14 +142,57 @@ class ModelTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "NaN"):
             self.load().predict(np.ones((64, 64, 3), np.uint8))
 
-    def _photos(self):
+    def _photos(self, extension=".PNG", *, noise=False, directory=None):
+        rng = np.random.default_rng(2026)
         for stage in ("normal", "hard"):
             for index, label in enumerate(LABELS):
-                folder = self.directory / stage / label
+                folder = (directory or self.directory) / stage / label
                 folder.mkdir(parents=True)
                 frame = np.zeros((32, 48, 3), np.uint8)
+                if noise:
+                    frame = rng.integers(0, 80, (96, 128, 3), np.uint8)
                 frame[..., 2 - index] = 255
-                (folder / "手势.PNG").write_bytes(cv2.imencode(".png", frame)[1].tobytes())
+                data = cv2.imencode(extension.lower(), frame)[1]
+                (folder / f"手势{extension}").write_bytes(data.tobytes())
+
+    def test_webp_source_and_smaller_package_with_same_labels(self):
+        original = self.directory / "original"
+        compact = self.directory / "compact"
+        predictor = self.load()
+        for root in (original, compact):
+            self._photos(".WeBP", noise=True, directory=root / "hidden")
+            with patch.object(fixed, "ROOT", root), patch.object(freeze, "ROOT", root):
+                freeze.prepare(webp=root == compact)
+                _, frames, labels, split = fixed.load_fixed()
+                self.assertEqual(frames.shape, (6, 64, 64, 3))
+                self.assertFalse(frames.flags.writeable)
+                self.assertEqual(split, 3)
+                if root == original:
+                    expected_labels = labels
+                else:
+                    np.testing.assert_array_equal(labels, expected_labels)
+                result = fixed.evaluate_fixed(predictor)
+                self.assertEqual(result["correct"], 6)
+                with patch.dict(sys.modules, {"cv2": None}):
+                    fixed.verify_fixed(result)
+        package = compact / "fixed.npz"
+        self.assertLess(package.stat().st_size, (original / "fixed.npz").stat().st_size)
+        with patch.object(fixed, "ROOT", compact):
+            package.chmod(0o600)
+            package.write_bytes(b"replaced")
+            self.assertEqual(fixed.evaluate_fixed(predictor)["status"], "invalid")
+
+    def test_invalid_webp_payload_does_not_reach_predictor(self):
+        package = self.directory / "fixed.npz"
+        pin = self.directory / "fixed.sha256"
+        predictor = self.load()
+        with patch.object(fixed, "ROOT", self.directory), patch.object(predictor, "predict") as run:
+            for lengths in ([3, 2], [3, 3]):
+                np.savez_compressed(package, labels=np.array([0, 1], np.uint8), normal_count=1,
+                                    webp=np.zeros(6, np.uint8), lengths=np.array(lengths, np.int32))
+                pin.write_text(hashlib.sha256(package.read_bytes()).hexdigest())
+                self.assertEqual(fixed.evaluate_fixed(predictor)["status"], "invalid")
+            run.assert_not_called()
 
     def test_grade_fixed_set_and_detect_changed_file(self):
         self._photos()
