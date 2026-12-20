@@ -123,6 +123,9 @@ input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{appearance:non
 #film img{width:0;flex:1;object-fit:cover;pointer-events:none}
 #selection{position:absolute;inset:0 0 0 0;border-block:3px solid #23d6b4;pointer-events:none}
 #film:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#061f2eb8 0 var(--l),transparent var(--l) var(--r),#061f2eb8 var(--r))}
+#cutMarks,#cutDraft,#cutMarks i{position:absolute;inset:0;pointer-events:none}
+#cutMarks i{background:repeating-linear-gradient(135deg,#682435d9 0 6px,#a84250df 6px 9px);border-inline:2px solid #ff938e}
+#cutDraft{background:#ffaa453d;border:2px dashed #ffbe68}
 .handle{position:absolute;top:0;bottom:0;min-height:30px;width:16px;padding:0;border-radius:5px;background:#23d6b4;transform:translateX(-50%);cursor:ew-resize;z-index:2}
 .handle:before{content:"";height:18px;width:2px;background:#164f4b;border-radius:2px}
 .handle:after{content:"";position:absolute;inset:-5px}
@@ -130,9 +133,43 @@ input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{appearance:non
 #playhead:after{content:"";border:5px solid transparent;border-top:8px solid white;position:absolute;left:-4px}
 .cut{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted)}
 .cut input{border:1px solid var(--line);border-radius:7px;background:white;padding:7px;text-align:center;font:14px var(--mono);width:79px;color:var(--ink)}
+.cutTools{border-top:1px solid var(--line);margin-top:15px;padding-top:10px}
+.cutTools b{font-size:14px}
+.cutTools .row .sub{margin-right:auto}
+.cutActions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.cutActions .cut{gap:0}
+.cutActions input{border-radius:0 7px 7px 0;border-left:0;width:75px;height:35px}
+.cutActions button.mark{background:var(--soft);border:1px solid var(--line);border-radius:7px 0 0 7px;height:35px}
+.cutActions button.mark:hover{color:var(--teal);border-color:var(--teal)}
+#cutBtn{margin-left:6px;background:#fff0eb;color:#ad412c;min-height:35px}
+#cutBtn:hover{background:#ffded4}
+#cutList{display:flex;flex-wrap:wrap;gap:6px}
+#cutList button{font:12px var(--mono);color:#a64036;background:#fff3f0;border-radius:6px;margin-top:9px;padding:3px 8px;min-height:29px}
+#cutList .i{width:14px;height:14px}
+#cutHint{margin-top:9px;font-size:12px;line-height:1.6;color:var(--muted)}
+#cutHint.error{color:#b13b2d}
 #preview{grid-area:2/2;padding:18px 22px;min-width:0;display:flex;flex-direction:column;gap:12px}
-#samples{display:grid;grid-template-columns:repeat(auto-fill,minmax(45px,1fr));gap:6px;overflow-y:auto;max-height:126px;padding-right:3px;align-content:start}
-#samples img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px}
+#samples{display:grid;grid-template-columns:repeat(auto-fill,minmax(55px,1fr));gap:7px;overflow-y:auto;max-height:274px;padding-right:3px;align-content:start}
+#samples .frame{position:relative;aspect-ratio:1;border-radius:8px;background:var(--soft);display:grid;place-items:center}
+#samples img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px}
+.frame button{position:absolute;right:2px;top:2px;padding:0;width:21px;height:21px;min-height:0;border-radius:50%;color:white;background:#0c1a24cd;border:1px solid #ffffff94;box-shadow:0 1px 3px #0004}
+.frame button .i{width:15px;height:15px;stroke-width:2.5}
+.frame button:hover,.frame button:focus-visible{background:#c23e34}
+.frame button:focus-visible{outline-offset:0}
+.frame.busy:before{content:"";width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--teal);border-radius:50%;animation:spin 1s linear infinite}
+.frame.busy img,.frame.empty img{display:none!important}
+.frame.empty button{width:100%;height:100%;inset:0;background:var(--wash);color:var(--teal);font-size:12px;border-radius:8px;box-shadow:none}
+.frame.fresh{box-shadow:inset 0 0 0 3px var(--teal)}
+.frame.fresh img{outline:2px solid var(--mint);outline-offset:-2px}
+#sampleHint{font-size:12px;line-height:1.6;color:var(--muted);margin-top:auto}
+@media(pointer:coarse){.frame button{height:25px;width:25px}}
+@media(max-width:540px){
+  .cutActions{gap:6px}
+  .cutActions .cut{flex:1}
+  .cutActions input{flex:1;width:55px}
+  #cutBtn{flex-basis:100%;margin-left:0}
+  #samples{grid-template-columns:repeat(auto-fill,minmax(59px,1fr))}
+}
 #progress{margin-top:22px;padding:21px 25px 20px}
 #progressHeading{margin-bottom:13px}
 .chip{border-radius:7px;padding:3px 9px;background:var(--wash);color:var(--teal);font-size:13px;font-weight:550;white-space:nowrap}
@@ -271,7 +308,7 @@ dialog button:disabled{opacity:.7}
     <div class="inline"><button class="ghost small" id="resetTrim">保留全段</button><button class="outline small" id="nextClip">更换视频</button></div>
    </div>
    <div id="timeline" title="拖动两端截取片段，点击画面定位">
-    <div id="film"></div><div id="selection"></div><div id="playhead"></div>
+    <div id="film"></div><div id="selection"></div><div id="cutMarks"></div><div id="cutDraft" hidden></div><div id="playhead"></div>
     <button class="handle" id="left" aria-label="起点，左右键微调"></button><button class="handle" id="right" aria-label="终点，左右键微调"></button>
    </div>
    <div class="row">
@@ -280,8 +317,19 @@ dialog button:disabled{opacity:.7}
     <label class="cut">到 <input type="number" step=".01" min="0" id="trimEnd" aria-label="结束秒数">秒</label></div>
     <span class="sub" id="length"></span>
    </div>
+   <div class="cutTools">
+    <div class="row"><b>切段</b><span class="sub" id="currentTime"></span><button class="small ghost" id="undoCut" disabled>撤销剪除</button></div>
+    <div class="cutActions">
+     <div class="cut"><button class="small mark" id="markStart" title="用当前播放位置设置剪除起点">设起点</button><input type="number" step=".01" min="0" id="cutStart" placeholder="秒" aria-label="剪除起始秒数"></div>
+     <span class="sub">至</span>
+     <div class="cut"><button class="small mark" id="markEnd" title="用当前播放位置设置剪除终点">设终点</button><input type="number" step=".01" min="0" id="cutEnd" placeholder="秒" aria-label="剪除结束秒数"></div>
+     <button class="small" id="cutBtn"><svg class="i"><use href="#cut"/></svg>剪掉此段</button>
+    </div>
+    <div id="cutHint" role="status"></div><div id="cutList"></div>
+   </div>
   </section>
   <section class="panel" id="preview" hidden><div class="row"><b>抽帧预览</b><span id="sampleStatus" class="sub" aria-live="polite"></span></div><div id="samples"></div>
+   <p id="sampleHint" role="status"></p>
   </section>
   <div id="note" role="status" hidden><span id="message"></span><button id="hideNote" class="ghost square" aria-label="收起提示"><svg class="i"><use href="#close"/></svg></button></div>
   <section class="panel" id="settings">
@@ -316,7 +364,8 @@ dialog button:disabled{opacity:.7}
  <li>先选测试组和手势。每段只拍一种手势，普通组用均匀光线与简洁背景，困难组可换角度、光线或背景。</li>
  <li>开启摄像头并允许访问。把手放在方框内，开始录制，缓慢移动并保持手势，几秒后停止。也可导入已有视频。</li>
  <li>拖动时间轴的两个端点，或输入起止秒数。只保留手势清晰的部分，播放选段检查。程序在选段内均匀抽帧，居中裁成 64 × 64。</li>
- <li>确认预览后点「加入数据集」。在采集进度中点击相应类别，剔除不合适的图片。每组各类各取 1–100 张，组内保持等量。</li>
+ <li>中间有多余画面时，在时间轴上定位后分别点「设起点」「设终点」，也可直接输入两个秒数。点「剪掉此段」后，播放、抽帧和补帧都会跳过红色区间。可剪掉多段，点击对应时间标签恢复。</li>
+ <li>预览图右上角的 × 可剔除当前图片并从保留片段中自动补一张。确认满意后点「加入数据集」。剪辑和补帧都只作用于预览。每组各类各取 1–100 张，组内保持等量。</li>
  <li>导出时选择 <code>FinalRPS/hidden</code> 或 <code>FinalRPS</code> 直接写入，或将 ZIP 解压到 <code>FinalRPS</code>。在该目录运行 <code>python -m arena.freeze --webp</code> 生成固定测试包。</li>
  </ol>
  <p class="sub">所有处理均在本机完成。仅录制画面，不录音。离开网页前请导出图片，浏览器不会保留未保存的样本。固定包包含图片与标签，发布前请确认有权公开素材。</p>
@@ -393,8 +442,9 @@ const ClipTools = (() => {
     return duration;
   }
 
-  async function extract(video, start, end, count, size, encode, onProgress) {
-    if (!(Number.isInteger(count) && count > 0 && count <= 100 && start >= 0 && end > start && Number.isFinite(end))) {
+  async function extract(video, times, size, encode, onProgress) {
+    const count = times.length;
+    if (!count || count > 100 || times.some(t => !Number.isFinite(t) || t < 0)) {
       throw new Error('请选择有效片段，并把抽帧数量设为 1 至 100 张。');
     }
     video.pause();
@@ -406,8 +456,7 @@ const ClipTools = (() => {
     const x = Math.floor((video.videoWidth - side) / 2), y = Math.floor((video.videoHeight - side) / 2);
     const output = [];
     for (let i = 0; i < count; i++) {
-      // 每个等长时间段取中点，跳过起止边界。直接读取视频帧，排除预览层的提示和镜像。
-      const time = start + (i + 0.5) * (end - start) / count;
+      const time = times[i];
       await seek(video, time);
       if (Math.abs(video.currentTime - time) > 0.1) throw new Error('无法定位指定视频帧，请换用可拖动播放的视频。');
       ctx.drawImage(video, x, y, side, side, 0, 0, size, size);
@@ -418,19 +467,20 @@ const ClipTools = (() => {
   }
 
   async function thumbnails(video, duration, count) {
-    const frames = await extract(video, 0, duration, count, 96, canvas => canvas.toDataURL('image/jpeg', 0.78));
+    const times = Array.from({length:count}, (_,i) => (i+.5)*duration/count);
+    const frames = await extract(video, times, 96, canvas => canvas.toDataURL('image/jpeg', 0.78));
     await seek(video, 0);
     return frames;
   }
 
-  function sample(video, start, end, count, onProgress) {
+  function sample(video, times, onProgress) {
     function encode(canvas) {
       return new Promise((resolve, reject) => {
         // 浏览器无法输出 WebP 时，Canvas 默认返回 PNG。
         canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('图片编码失败，请重试。')), 'image/webp', 0.94);
       });
     }
-    return extract(video, start, end, count, 64, encode, onProgress);
+    return extract(video, times, 64, encode, onProgress);
   }
 
   return { recorder, seek, load, sample, thumbnails };
@@ -586,8 +636,10 @@ let group = 'normal', label = 'rock', count = 20, mode = 'idle'
 let stream, recording, tick, started, cameraIds = [], clipURL, sampler, duration, start, end
 let pending = [], base = {}, folder, dirty = false
 let frames = [], revision = 0, delay, queue = Promise.resolve(), used = new Set()
+let cuts = [], fingerprints = [], tried = []
+const rejected = new Set()
 const selection = () => group + '/' + label
-const rangeKey = () => start + '-' + end
+const rangeKey = () => JSON.stringify(kept())
 const urlPool = {samples:[], tiles:[]}
 function clearImages(id) {
   urlPool[id].forEach(url => URL.revokeObjectURL(url))
@@ -647,8 +699,10 @@ function updateProgress() {
 }
 function updateAdd() {
   const full = (totals()[selection()] + count > 100)
-  const ready = mode === 'edit' && frames.length === count
+  const ready = mode === 'edit' && frames.length === count && frames.every(Boolean)
   const added = mode === 'edit' && used.has(rangeKey())
+  $('samples').querySelectorAll('button').forEach(button => button.hidden = added)
+  if (added) $('sampleHint').textContent = '此选段已加入数据集。重新剪辑不会改动已加入的图片。'
   $('addFrames').disabled = !ready || full || added
   $('addFrames').querySelector('span').textContent = added ? '此片段已加入' :
     full ? '超过上限，最多还能加 ' + Math.max(0,100-totals()[selection()]) + ' 张' :
@@ -729,6 +783,10 @@ function reset() {
   clearTimeout(delay)
   revision++
   used.clear()
+  cuts = []
+  rejected.clear()
+  fingerprints = []
+  tried = []
   frames = []
   clearImages('samples')
   $('film').replaceChildren()
@@ -834,6 +892,7 @@ async function loadClip(blob, elapsed=0) {
       $('film').append(img)
     }
     modeIs('edit')
+    clearDraft()
     redraw()
     schedule()
   } catch(error) {
@@ -848,28 +907,144 @@ $('nextClip').onclick = () => {
   viewer.scrollIntoView({block:'nearest'})
 }
 
-// 显示视频与抽帧视频分别定位，避免预览时拖动时间轴影响输出。
+// 只在保留的时间段内取样。多个剪除区间可以相交，撤销仍按用户的操作顺序。
+function kept(left=start, right=end, removed=cuts) {
+  const result = []
+  let cursor = left
+  for (const [a,b] of [...removed].sort((x,y)=>x[0]-y[0])) {
+    if (a >= right) break
+    if (a > cursor) result.push([cursor,a])
+    cursor = Math.max(cursor,b)
+  }
+  if (cursor < right) result.push([cursor,right])
+  return result
+}
+const span = parts => parts.reduce((sum,[a,b])=>sum+b-a,0)
+function sourceTime(parts, fraction) {
+  let offset = fraction * span(parts)
+  for (const [a,b] of parts) {
+    if (offset < b-a-1e-8) return a+offset
+    offset = Math.max(0, offset-(b-a))
+  }
+  const [a,b] = parts.at(-1)
+  return Math.max(a,b-.001)
+}
+
+// 64×64 小图按实际编码字节比较，不因相邻时间戳指向同一帧而重新选中。
+async function fingerprint(blob) {
+  return String.fromCharCode(...new Uint8Array(await blob.arrayBuffer()))
+}
+function sparePosition(i) {
+  // 逐次平分尚未采样的最长间隔。间隔等长时优先靠近被删帧。
+  const target = (i+.5)/count
+  let best = 0, width = -1, index = 0
+  for (let j=1;j<tried.length;j++) {
+    const mid = (tried[j-1]+tried[j])/2
+    const size = tried[j]-tried[j-1]
+    if (size>width+1e-8 || (Math.abs(size-width)<1e-8 && Math.abs(mid-target)<Math.abs(best-target))) {
+      best = mid
+      width = size
+      index = j
+    }
+  }
+  tried.splice(index,0,best)
+  return best
+}
+async function findSpare(i,id) {
+  const parts = kept()
+  for (let attempt=0;attempt<20 && id===revision;attempt++) {
+    const time = sourceTime(parts,sparePosition(i))
+    const [blob] = await ClipTools.sample(sampler,[time])
+    const code = await fingerprint(blob)
+    if (id!==revision) return false
+    if (rejected.has(code) || fingerprints.includes(code)) continue
+    frames[i] = blob
+    fingerprints[i] = code
+    return true
+  }
+  return false
+}
+function previewStatus() {
+  const n = frames.filter(Boolean).length
+  $('sampleStatus').textContent = n===count ? n+' 张 · '+(n/span(kept())).toFixed(1)+' 张/秒' : n+' / '+count+' 张'
+  $('sampleHint').textContent = n===count ? '点图片右上角的 × 删除并自动补一张。' :
+    '暂时没有找到不同的新画面。可点空位重试，或延长选段、减少抽帧数量。'
+  updateAdd()
+}
+function showSlot(i,fresh=false) {
+  const cell = $('samples').children[i] || document.createElement('div')
+  const empty = !frames[i]
+  cell.className = 'frame' + (empty?' empty':fresh?' fresh':'')
+  const button = document.createElement('button')
+  button.title = (empty?'重新补充第 ':'删除并自动递补第 ')+(i+1)+' 张'
+  button.setAttribute('aria-label',button.title)
+  button.innerHTML = empty ? '重试' : icon('close')
+  button.onclick = () => replaceFrame(i,cell,button)
+  if (urlPool.samples[i]) URL.revokeObjectURL(urlPool.samples[i])
+  cell.replaceChildren()
+  if (!empty) {
+    const img = new Image()
+    img.alt = '样本 '+(i+1)
+    img.src = urlPool.samples[i] = URL.createObjectURL(frames[i])
+    cell.append(img)
+  }
+  cell.append(button)
+  if (!cell.isConnected) $('samples').append(cell)
+}
+function replaceFrame(i,cell,button) {
+  if (mode!=='edit' || used.has(rangeKey()) || button.disabled) return
+  const id = revision
+  if (frames[i]) rejected.add(fingerprints[i])
+  frames[i] = fingerprints[i] = null
+  button.disabled = true
+  cell.className = 'frame busy'
+  $('sampleStatus').textContent = '正在补帧…'
+  $('sampleHint').textContent = '正在从保留片段里挑选新画面。'
+  updateAdd()
+  queue = queue.then(async () => {
+    if (id!==revision) return
+    try {
+      await findSpare(i,id)
+    } catch(error) {
+      if (id===revision) note(error.message,true)
+    }
+    if (id!==revision) return
+    showSlot(i,true)
+    if (!$('samples').querySelector('.busy')) previewStatus()
+  })
+}
+
+// 显示视频与抽帧视频分别定位，改变选段会让尚未完成的抽帧和补帧任务失效。
 function schedule() {
   const id = ++revision
-  const a=start, b=end, n=count, source=sampler
+  const parts = kept(), n=count, source=sampler
   clearTimeout(delay)
   clearImages('samples')
   frames = []
+  fingerprints = []
+  $('sampleHint').textContent = ''
   updateAdd()
   $('sampleStatus').textContent = '准备抽帧…'
   delay = setTimeout(() => {
     queue = queue.then(async () => {
       if (id!==revision) return
       try {
-        const result = await ClipTools.sample(source,a,b,n,(done,total) => {
+        const positions = Array.from({length:n},(_,i)=>(i+.5)/n)
+        tried = [0,...positions,1]
+        const result = await ClipTools.sample(source,positions.map(f=>sourceTime(parts,f)),(done,total) => {
           if (id!==revision) throw new Error('片段已更新')
           $('sampleStatus').textContent = '正在抽帧 ' + done + ' / ' + total
         })
+        const codes = await Promise.all(result.map(fingerprint))
         if (id!==revision) return
-        frames = result
-        frames.forEach((blob,i) => $('samples').append(thumbnail('samples',blob,'样本 '+(i+1))))
-        $('sampleStatus').textContent = n + ' 张 · ' + (n/(b-a)).toFixed(1) + ' 张/秒'
-        updateAdd()
+        fingerprints = codes
+        frames = result.map((blob,i)=>rejected.has(codes[i]) ? null : blob)
+        for (let i=0;i<n;i++) {
+          if (!frames[i] && !await findSpare(i,id)) break
+        }
+        if (id!==revision) return
+        frames.forEach((_,i)=>showSlot(i))
+        previewStatus()
       } catch(error) {
         if (id===revision) {note(error.message,true);$('sampleStatus').textContent = '抽帧失败，请调整选段'}
       }
@@ -879,6 +1054,82 @@ function schedule() {
 function movePlayhead() {
   if (mode!=='edit') return
   $('playhead').style.left = clamp(camera.currentTime/duration*100,0,100)+'%'
+  $('currentTime').textContent = '当前位置 ' + camera.currentTime.toFixed(2) + ' 秒'
+}
+function paintRange(element,a,b) {
+  element.style.left = a/duration*100+'%'
+  element.style.right = (1-b/duration)*100+'%'
+}
+function cutHint(message,error=false) {
+  $('cutHint').textContent = message
+  $('cutHint').classList.toggle('error',error)
+}
+function clearDraft() {
+  $('cutStart').value = $('cutEnd').value = ''
+  $('cutDraft').hidden = true
+  cutHint('在时间轴定位后分别设起点和终点，或直接输入秒数。')
+}
+function draftCut() {
+  const a = $('cutStart').valueAsNumber, b = $('cutEnd').valueAsNumber
+  const valid = a>=start-.005 && b<=end+.005 && b>a
+  $('cutDraft').hidden = !valid
+  if (valid) {
+    paintRange($('cutDraft'),a,b)
+    cutHint('橙色区域为待剪片段，点「剪掉此段」生效。')
+  } else cutHint('请在保留范围内设置剪除起点和终点，终点要晚于起点。')
+}
+for (const edge of ['Start','End']) {
+  const field = $('cut'+edge)
+  $('mark'+edge).onclick = () => {
+    camera.pause()
+    field.value = camera.currentTime.toFixed(2)
+    draftCut()
+  }
+  field.oninput = draftCut
+  field.onchange = () => {
+    camera.pause()
+    if (Number.isFinite(field.valueAsNumber)) camera.currentTime = clamp(field.valueAsNumber,0,duration)
+  }
+}
+function applyCuts() {
+  camera.pause()
+  note('')
+  clearDraft()
+  camera.currentTime = kept()[0][0]
+  redraw()
+  schedule()
+}
+$('cutBtn').onclick = () => {
+  const a = $('cutStart').valueAsNumber, b = $('cutEnd').valueAsNumber
+  if (!(a>=start-.005 && b<=end+.005 && b>a)) {
+    cutHint('请输入保留范围内的两个秒数，终点要晚于起点。',true)
+    return
+  }
+  const cut = [Math.max(start,a), Math.min(end,b)]
+  const rest = span(kept(start,end,[...cuts,cut]))
+  if (rest < .1-1e-8) return cutHint('请至少保留 0.1 秒画面。',true)
+  if (rest >= span(kept())-1e-8) return cutHint('这段画面已剪除，请选择其他位置。',true)
+  cuts.push(cut)
+  applyCuts()
+}
+$('undoCut').onclick = () => {cuts.pop();applyCuts()}
+function drawCuts() {
+  $('cutMarks').replaceChildren()
+  $('cutList').replaceChildren()
+  $('undoCut').disabled = !cuts.length
+  cuts.forEach(([a,b],index) => {
+    const mark = document.createElement('i')
+    paintRange(mark,a,b)
+    $('cutMarks').append(mark)
+    const chip = document.createElement('button')
+    const text = a.toFixed(2)+'–'+b.toFixed(2)+' 秒'
+    chip.innerHTML = text + icon('close')
+    chip.title = '恢复 ' + text
+    chip.setAttribute('aria-label',chip.title)
+    chip.onclick = () => {cuts.splice(index,1);applyCuts()}
+    $('cutList').append(chip)
+  })
+  if (cuts.length) cutHint('已跳过红色区间。点击下方时间标签可恢复对应片段。')
 }
 function redraw() {
   const l = start/duration*100 + '%', r = end/duration*100 + '%'
@@ -889,15 +1140,24 @@ function redraw() {
   $('film').style.setProperty('--r',r)
   $('trimStart').value = start.toFixed(2)
   $('trimEnd').value = end.toFixed(2)
-  $('length').textContent = '已选 ' + (end-start).toFixed(2) + ' / ' + duration.toFixed(2) + ' 秒'
+  $('length').textContent = '保留 ' + span(kept()).toFixed(2) + ' / ' + duration.toFixed(2) + ' 秒'
+  drawCuts()
   movePlayhead()
 }
 function trim(edge, value) {
   const gap = Math.min(duration,.1)
   camera.pause()
   note('')
-  if (edge==='left') start = clamp(value,0,end-gap)
-  else end = clamp(value,start+gap,duration)
+  const a = edge==='left' ? clamp(value,0,end-gap) : start
+  const b = edge==='right' ? clamp(value,start+gap,duration) : end
+  if (span(kept(a,b)) < gap-1e-8) {
+    redraw()
+    cutHint('该范围内没有足够的可用画面。请扩大选段或撤销剪除。',true)
+    return
+  }
+  start = a
+  end = b
+  clearDraft()
   camera.currentTime = edge==='left' ? start : Math.max(start,end-.03)
   redraw()
   schedule()
@@ -914,7 +1174,7 @@ for (const [edge,input] of [['left','trimStart'],['right','trimEnd']]) {
     trim(edge,(edge==='left'?start:end)+(e.key==='ArrowLeft'?-.05:.05))
   }
 }
-$('resetTrim').onclick = () => {start=0;end=duration;trim('left',0)}
+$('resetTrim').onclick = () => {start=0;end=duration;cuts=[];applyCuts()}
 const timeline = $('timeline')
 let drag = null
 function scrub(event) {
@@ -932,16 +1192,26 @@ timeline.onpointerdown = e => {
 }
 timeline.onpointermove = scrub
 timeline.onlostpointercapture = () => {drag=null}
-let raf
+let raf, playParts = []
 function playTick() {
   movePlayhead()
   if (camera.paused || mode!=='edit') return
-  if (camera.currentTime>=end) {camera.pause();camera.currentTime=Math.max(start,end-.03)}
-  else raf = requestAnimationFrame(playTick)
+  if (!camera.seeking) {
+    const next = playParts.find(([,b])=>camera.currentTime < b)
+    if (!next) {
+      const [a,b] = playParts.at(-1)
+      camera.pause()
+      camera.currentTime = Math.max(a,b-.03)
+      return
+    }
+    if (camera.currentTime < next[0]) camera.currentTime = next[0]
+  }
+  raf = requestAnimationFrame(playTick)
 }
 camera.ontimeupdate = movePlayhead
 camera.onplay = () => {
   if (mode!=='edit') return
+  playParts = kept()
   $('playClip').innerHTML = icon('pause')+'暂停'
   playTick()
 }
@@ -951,7 +1221,12 @@ camera.onpause = camera.onended = () => {
 }
 $('playClip').onclick = async () => {
   if (!camera.paused) {camera.pause();return}
-  if (camera.currentTime < start || camera.currentTime >= end-.05) camera.currentTime = start
+  const parts = kept()
+  if (camera.currentTime < parts[0][0] || camera.currentTime >= parts.at(-1)[1]-.05) camera.currentTime = parts[0][0]
+  else {
+    const next = parts.find(([,b])=>camera.currentTime < b)
+    if (camera.currentTime < next[0]) camera.currentTime = next[0]
+  }
   try {await camera.play()} catch {note('无法播放当前片段，请重新选择视频。',true)}
 }
 
