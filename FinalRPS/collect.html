@@ -98,6 +98,17 @@ video{display:block;position:absolute;width:100%;height:100%;object-fit:contain;
 #busy:before{content:"";width:26px;height:26px;border-radius:50%;border:3px solid #fff3;border-top-color:var(--mint);animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 #settings{grid-area:1/2;padding:24px;display:flex;flex-direction:column;gap:19px;min-height:clamp(444px,37vw,480px)}
+#cameraField{min-width:0}
+#cameraField .row{margin-bottom:8px}
+#cameraField .settingTitle{margin:0}
+#cameraField .inline{gap:8px}
+#cameraSelect{min-width:0;flex:1;width:0;height:38px;border:1px solid var(--line);border-radius:9px;background:white;padding:0 8px;font-size:14px;text-overflow:ellipsis}
+#cameraSelect:disabled{color:var(--muted);cursor:default;background:var(--soft)}
+#refreshCameras{min-height:38px}
+#refreshCameras .i{width:16px}
+#iphoneHelp{padding:0 2px;font-size:13px;color:var(--teal);min-height:22px}
+#iphoneHelp:enabled:hover{text-decoration:underline}
+#cameraCount{margin-left:6px}
 h2{font-size:18px;font-weight:680;letter-spacing:.015em}
 h2 .i{color:var(--teal);width:21px;height:21px;stroke-width:1.9}
 .settingTitle{font-weight:550;font-size:14px;display:block;margin-bottom:9px;color:var(--text)}
@@ -249,6 +260,7 @@ dialog button:disabled{opacity:.7}
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
  <defs>
   <symbol id="camera" viewBox="0 0 24 24"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l5-3q1-.5 1 1v8q0 1.5-1 1l-5-3"/></symbol>
+  <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 4v6h-6M4 20v-6h6M20 10a8.2 8.2 0 0 0-15-2M4 14a8.2 8.2 0 0 0 15 2"/></symbol>
   <symbol id="upload" viewBox="0 0 24 24"><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4M7 8l5-5 5 5M12 3v12"/></symbol>
   <symbol id="download" viewBox="0 0 24 24"><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
   <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5m0-9v.6"/></symbol>
@@ -321,7 +333,7 @@ dialog button:disabled{opacity:.7}
    <div class="hud"><span class="indicator" id="status">等待采集</span><span class="hud-info"><svg class="i"><use href="#cropIcon"/></svg>1:1 居中裁切</span></div>
    <div id="liveBar" class="btns" hidden>
     <time id="clock" hidden>00:00</time><button id="recordBtn">开始录制</button>
-    <button id="switchCamera" class="glass" hidden>切换镜头</button><button id="closeCamera" class="glass">关闭</button>
+    <button id="closeCamera" class="glass">关闭</button>
    </div>
    <div id="busy" role="status" hidden>正在读取视频…</div>
   </section>
@@ -356,6 +368,16 @@ dialog button:disabled{opacity:.7}
   <div id="note" role="status" hidden><span id="message"></span><button id="hideNote" class="ghost square" aria-label="收起提示"><svg class="i"><use href="#close"/></svg></button></div>
   <section class="panel" id="settings">
    <h2><svg class="i"><use href="#sliders"/></svg>采集设置</h2>
+   <div id="cameraField">
+    <div class="row">
+     <div class="inline"><label class="settingTitle" for="cameraSelect">摄像头</label><span class="sub" id="cameraCount" role="status"></span></div>
+     <button id="iphoneHelp" aria-haspopup="dialog" hidden>如何使用 iPhone？</button>
+    </div>
+    <div class="inline">
+     <select id="cameraSelect"><option value="">系统默认（开启后可选）</option></select>
+     <button class="outline small" id="refreshCameras" aria-label="刷新摄像头列表"><svg class="i"><use href="#refresh"/></svg>刷新</button>
+    </div>
+   </div>
    <div><span class="settingTitle">测试分组</span><div class="switch" role="group" aria-label="测试分组">
     <button data-group="normal" aria-pressed="true">普通组</button><button data-group="hard" aria-pressed="false">困难组</button>
    </div></div>
@@ -380,12 +402,23 @@ dialog button:disabled{opacity:.7}
   <div id="matrix"></div>
  </section>
 </main>
+<dialog id="iphoneGuide" aria-labelledby="iphoneTitle">
+ <div class="row"><h2 id="iphoneTitle">在 Mac 上使用 iPhone 摄像头</h2><button class="ghost square" data-close aria-label="关闭"><svg class="i"><use href="#close"/></svg></button></div>
+ <ol>
+  <li>将 iPhone 锁屏，横放并固定在 Mac 旁边，让后置镜头对准手势。</li>
+  <li>点「开启摄像头」并允许访问。在「采集设置」的摄像头列表里选你的手机名称。已在预览时，选中就能切换。</li>
+  <li>如果没看到手机，点摄像头旁的「刷新」。也可以用 USB 连接，在 iPhone 上信任这台 Mac 后重新锁屏。</li>
+ </ol>
+ <p class="sub">两台设备需登录同一个开启双重认证的 Apple 账户，打开 Wi-Fi 和蓝牙。在 iPhone 的「设置」→「通用」→「隔空播放与连续互通」里确认「连续互通相机」已打开。</p>
+ <p class="sub">网页只能列出浏览器允许访问的摄像头。如果内置浏览器没有列出手机，请用 Safari 或 Chrome 打开同一个本机网址。</p>
+ <button class="primary" data-close>返回采集台</button>
+</dialog>
 <dialog id="guide">
  <div class="row"><h2>手势采集指南</h2><button class="ghost square" data-close aria-label="关闭"><svg class="i"><use href="#close"/></svg></button></div>
  <ol>
  <li id="storageGuide">双击「手势采集台.command」（Mac）或「Start-Collector.cmd」（Windows）即可自动关联本项目。直接打开 HTML 时，可自行关联目录，也可以先用浏览器暂存。</li>
  <li>先选测试组和手势。每段只拍一种手势，普通组用均匀光线与简洁背景，困难组可换角度、光线或背景。</li>
- <li>开启摄像头并允许访问。把手放在方框内，开始录制，缓慢移动并保持手势，几秒后停止。也可导入已有视频。</li>
+ <li>开启摄像头并允许访问。在「采集设置」中按名称选择镜头，新接入的设备可点「刷新」查找。把手放在方框内，开始录制，缓慢移动并保持手势，几秒后停止。也可导入已有视频。</li>
  <li>拖动时间轴的两个端点，或输入起止秒数。只保留手势清晰的部分，播放选段检查。程序在选段内均匀抽帧，居中裁成 64 × 64。</li>
  <li>中间有多余画面时，在时间轴上定位后分别点「设起点」「设终点」，也可直接输入两个秒数。点「剪掉此段」后，播放、抽帧和补帧都会跳过红色区间。可剪掉多段，点击对应时间标签恢复。</li>
  <li>预览图右上角的 × 可剔除当前图片并从保留片段中自动补一张。确认满意后点「加入数据集」。剪辑和补帧都只作用于预览。每组各类各取 1–100 张，组内保持等量。</li>
@@ -833,7 +866,7 @@ const title = key => groups[key.split('/')[0]] + ' · ' + labels[key.split('/')[
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n))
 const camera = $('screen'), viewer = $('viewer')
 let group = 'normal', label = 'rock', count = 20, mode = 'idle'
-let stream, recording, tick, started, cameraIds = [], clipURL, sampler, duration, start, end
+let stream, recording, tick, started, clipURL, sampler, duration, start, end
 let pending = [], saved = [], folder
 let frames = [], revision = 0, delay, queue = Promise.resolve(), used = new Set()
 let cuts = [], fingerprints = [], tried = []
@@ -1101,7 +1134,8 @@ function modeIs(next, busyText='') {
   $('liveBar').hidden = !(live || rec)
   $('recordBtn').textContent = rec ? '停止录制' : '开始录制'
   $('closeCamera').hidden = !live
-  $('switchCamera').hidden = !(live && cameraIds.length>1)
+  $('cameraField').hidden = edit
+  $('cameraSelect').disabled = $('refreshCameras').disabled = $('iphoneHelp').disabled = !(live || mode==='idle')
   $('clock').hidden = !rec
   $('connectProject').disabled = $('restoreProject').disabled = writing || rec || mode==='busy'
   $('exportBtn').disabled = writing || storageMode==='blocked' || rec || mode==='busy'
@@ -1147,38 +1181,91 @@ function reset() {
   clipURL = null
   modeIs('idle')
 }
-async function openCamera(deviceId) {
-  note('')
-  if (!navigator.mediaDevices?.getUserMedia) {
-    note('此浏览器无法访问摄像头。请用新版 Chrome 或 Edge 打开本地网页，或导入视频。',true)
+// 先只读取浏览器已公开的设备。用户点开启后再请求视频权限，获取完整名称。
+const cameraSelect = $('cameraSelect')
+let cameraScan = 0
+$('iphoneHelp').hidden = !/Mac/i.test(navigator.platform)
+$('iphoneHelp').onclick = () => $('iphoneGuide').showModal()
+async function refreshCameras(manual=false) {
+  if (mode!=='idle' && mode!=='live') return
+  const scan = ++cameraScan
+  if (manual) $('cameraCount').textContent = '查找中…'
+  let devices
+  try {
+    devices = (await navigator.mediaDevices.enumerateDevices())
+      .filter(d => d.kind==='videoinput' && d.deviceId)
+  } catch {
+    if (manual && scan===cameraScan) $('cameraCount').textContent = '无法读取列表'
     return
   }
-  modeIs('busy','请允许浏览器使用摄像头…')
-  stopDevices()
+  if (scan!==cameraScan || (mode!=='idle' && mode!=='live')) return
+  const track = stream?.getVideoTracks()[0]
+  const current = track?.getSettings().deviceId ||
+    (track?.label && devices.find(d=>d.label===track.label)?.deviceId) || cameraSelect.value
+  const listed = devices.some(d=>d.deviceId===current)
+  const defaultText = !listed && track?.label ? track.label :
+    devices.length || track ? '系统默认' : '系统默认（开启后可选）'
+  cameraSelect.replaceChildren(new Option(defaultText,''),
+    ...devices.map((d,i)=>new Option(d.label || '摄像头 '+(i+1),d.deviceId)))
+  cameraSelect.value = listed ? current : ''
+  $('cameraCount').textContent = devices.length ? devices.length+' 台' :
+    track ? '仅当前镜头' : manual ? '请先开启摄像头' : ''
+}
+$('refreshCameras').onclick = () => refreshCameras(true)
+navigator.mediaDevices?.addEventListener?.('devicechange',()=>refreshCameras())
+document.addEventListener('visibilitychange',()=>{if (!document.hidden) refreshCameras()})
+refreshCameras()
+async function openCamera() {
+  if (mode!=='idle' && mode!=='live') return
+  note('')
+  if (!navigator.mediaDevices?.getUserMedia) {
+    note('此浏览器无法访问摄像头。请用 Safari 或 Chrome 打开本机采集台，或导入视频。',true)
+    return
+  }
+  const deviceId = cameraSelect.value
+  const previous = stream
+  modeIs('busy',previous ? '正在切换摄像头…' : '请允许浏览器使用摄像头…')
   try {
     const constraints = {width:{ideal:1280},height:{ideal:720}}
     if (deviceId) constraints.deviceId = {exact:deviceId}
-    stream = await navigator.mediaDevices.getUserMedia({audio:false,video:constraints})
-    camera.srcObject = stream
+    const next = await navigator.mediaDevices.getUserMedia({audio:false,video:constraints})
+    const track = next.getVideoTracks()[0]
+    stream = next
+    camera.srcObject = next
+    camera.hidden = false
     await camera.play()
-    cameraIds = (await navigator.mediaDevices.enumerateDevices().catch(()=>[]))
-      .filter(d => d.kind==='videoinput').map(d => d.deviceId)
-    modeIs('live')
-    stream.getVideoTracks()[0].onended = () => {
+    if (track.readyState==='ended') throw new DOMException('摄像头已断开','NotFoundError')
+    previous?.getTracks().forEach(t => t.stop())
+    track.onended = () => {
+      if (stream!==next) return
+      cameraSelect.value = ''
       if (mode==='record') stopRecording()
-      else if (mode==='live') {reset();note('摄像头已断开，可以重新开启或导入视频。',true)}
+      else if (mode==='live') {
+        reset()
+        refreshCameras()
+        note('摄像头已断开。请重新连接后点「刷新」，或选择其他摄像头。',true)
+      }
     }
+    modeIs('live')
+    refreshCameras()
   } catch(error) {
-    reset()
-    note(error.name==='NotAllowedError' ? '未获摄像头权限。请在浏览器和系统设置中允许访问，或导入本地视频。' :
-      '摄像头无法开启，请确认设备已连接且未被占用，或导入本地视频。',true)
+    if (stream!==previous) stream?.getTracks().forEach(t=>t.stop())
+    stream = previous
+    cameraSelect.value = ''
+    if (previous?.getVideoTracks()[0].readyState==='live') {
+      if (camera.srcObject!==previous) {
+        camera.srcObject = previous
+        await camera.play().catch(()=>stopDevices())
+      }
+      modeIs(stream ? 'live' : 'idle')
+    } else reset()
+    refreshCameras()
+    note(error.name==='NotAllowedError' ? '未获摄像头权限，请在浏览器和系统设置中允许访问。' :
+      '所选摄像头无法开启。请确认设备已连接且未被占用，再点「刷新」重新选择。',true)
   }
 }
-$('openCamera').onclick = () => openCamera()
-$('switchCamera').onclick = () => {
-  const current = stream.getVideoTracks()[0].getSettings().deviceId
-  openCamera(cameraIds[(cameraIds.indexOf(current)+1)%cameraIds.length])
-}
+$('openCamera').onclick = openCamera
+cameraSelect.onchange = () => { if (mode==='live') openCamera() }
 $('closeCamera').onclick = reset
 $('importVideo').onclick = () => $('fileInput').click()
 $('fileInput').onchange = event => {
