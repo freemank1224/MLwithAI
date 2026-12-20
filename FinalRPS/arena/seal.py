@@ -37,16 +37,17 @@ def counts(header):
     return normal, hard
 
 
-def decrypt(package):
+def decrypt(package, password=None):
     from cryptography.fernet import InvalidToken
 
     counts(package[:HEADER.size])
     if len(package) < 120:
         raise ValueError("加密包格式无效。")
-    try:
-        password = getpass.getpass("请输入向老师领取的教师测试密码（输入时隐藏） ").strip()
-    except (EOFError, KeyboardInterrupt) as exc:
-        raise PasswordError("已取消教师测试，个人成绩已保留。") from exc
+    if password is None:
+        try:
+            password = getpass.getpass("请输入向老师领取的教师测试密码（输入时隐藏） ").strip()
+        except (EOFError, KeyboardInterrupt) as exc:
+            raise PasswordError("已取消教师测试，个人成绩已保留。") from exc
     if not password:
         raise PasswordError("未输入密码。请向老师领取密码，再运行教师测试。")
     try:

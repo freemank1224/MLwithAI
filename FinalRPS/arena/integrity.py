@@ -6,7 +6,8 @@ import json
 from pathlib import Path
 
 
-MODULES = ("training", "play_rps", "fixed", "model", "live", "protocol", "design", "report", "integrity", "seal")
+MODULES = ("training", "play_rps", "fixed", "model", "live", "protocol", "design", "report", "integrity", "seal",
+           "attempts", "ledger", "registry", "submit", "upload")
 LOCKED_CELLS = ("inputs", "fit", "inspect", "export", "personal")
 MANIFEST = "arena/course_files.json"
 

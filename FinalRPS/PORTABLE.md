@@ -19,10 +19,10 @@ python -m jupyterlab train.ipynb
 
 按[作业说明](README.md)先完成个人阶段，再运行 [教师测试](teacher_test.ipynb)。加密测试包随仓库拉取。首次正式提交前安装 GitHub CLI 并执行 `gh auth login`。
 
-**已经在另一台电脑达标时**，复制原来的 `submissions/<代号>/` 完整目录（含 `model.onnx`、`design.json`、`personal.json`）和自己的 `data/val/`。照片模式会重放个人验证集。请保留自己的 CNN 代码及同版本的公共单元格。假设代号是 S001，可直接运行下面的命令，检查通过后输入老师给的密码。
+**已经在另一台电脑达标时**，复制原来的 `submissions/<代号>/` 完整目录（含 `model.onnx`、`design.json`、`personal.json`）和自己的 `data/val/`。照片模式会重放个人验证集。请保留自己的 CNN 代码及同版本的公共单元格。假设代号是 S001，可直接运行下面的命令，检查通过后输入本人的一次码。
 
 ```bash
-python arena/play_rps.py --student S001 --teacher --offline
+python arena/play_rps.py --student S001 --teacher
 ```
 
-去掉 `--offline` 就会自动提交报告。只带 ONNX 模型可用 `--student S001 --duel` 试玩。缺少匹配的训练记录和个人成绩时，请重新运行训练本。
+正式测试会自动投递。换电脑仍使用同一个 GitHub 账号，次数和最高分保持不变。只想查询时将 `--teacher` 换成 `--status`。只带 ONNX 模型可用 `--student S001 --duel` 试玩。缺少匹配的训练记录和个人成绩时，请重新运行训练本。

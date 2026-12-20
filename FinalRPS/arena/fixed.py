@@ -31,7 +31,7 @@ def _decode_webp(data, lengths):
     return np.stack(frames)
 
 
-def load_fixed(*, decode=True):
+def load_fixed(*, decode=True, password=None):
     """读取测试包。仅核验公开报告时无标签，最后一项返回两组张数。"""
     global _verified_labels
 
@@ -57,7 +57,7 @@ def load_fixed(*, decode=True):
             ciphertext = stream.read(12 * 1024 * 1024 + 1)
         if len(ciphertext) > 12 * 1024 * 1024:
             raise ValueError("加密测试包过大。")
-        data = decrypt(ciphertext)
+        data = decrypt(ciphertext, password)
     else:
         with path.open("rb") as stream:
             data = stream.read(MAX_PLAIN + 1)
@@ -113,11 +113,11 @@ def _summary(file_hash, labels, split, predictions):
     return _tally(file_hash, predictions, split, len(labels) - split, sum(hits[:split]), sum(hits[split:]))
 
 
-def evaluate_fixed(predictor, personal):
+def evaluate_fixed(predictor, personal, *, password=None):
     verify_personal(personal, predictor.sha256)
     verify_course(ROOT)
     try:
-        file_hash, frames, labels, split = load_fixed()
+        file_hash, frames, labels, split = load_fixed(password=password)
     except FileNotFoundError:
         return {"status": "missing"}
     except (ValueError, TypeError, OSError, BadZipFile, KeyError, EOFError):

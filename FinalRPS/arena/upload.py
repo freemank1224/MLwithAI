@@ -1,19 +1,22 @@
-"""只向 GitHub 发送校验过的设计报告，不读取或推送本地工作树。"""
+"""向 GitHub 投递一份加密记录，不读取或推送本地工作树。"""
 from __future__ import annotations
 
-from base64 import b64decode
+from base64 import b64decode, urlsafe_b64encode
+from hashlib import sha256
 import json
 import re
 import subprocess
 from time import sleep
 from urllib.parse import urlencode
 
-from .protocol import canonical, digest
+from .protocol import canonical, check_student_id
 from .report import filename, render_report
 
 UPSTREAM = "freemank1224/MLwithAI"
 BASE = "main"
 RECORDS = "FinalRPS/results/reports/"
+INBOX = "FinalRPS/inbox/"
+MAX_PACKET = 400 * 1024
 
 
 class _NotFound(RuntimeError):
@@ -57,19 +60,40 @@ def _ensure_fork(repo: str) -> None:
 
 
 def checked_record(report: dict) -> tuple[str, bytes]:
-    """提交、补传和教师检查均使用相同的验证规则和固定路径。"""
+    """教师发布最终报告时使用固定的公开路径。"""
     content = render_report(report)
     if report["student_id"].lower() == "demo":
         raise ValueError("演示模型不可交作业。")
     return RECORDS + filename(report["student_id"]), content
 
 
-def upload_report(report: dict) -> str:
-    path, content = checked_record(report)
-    title = f"猜拳 CNN 设计报告 · {report['student_id']} · {report['score']['total']:.2f} 分"
-    login = _api("user")["login"]
-    if not re.fullmatch(r"[A-Za-z0-9-]+", login):
+def check_packet(packet: bytes) -> None:
+    """收发双方先检查一行密文的外层格式。只有收取端可以核验投递凭证。"""
+    if not isinstance(packet, bytes) or len(packet) > MAX_PACKET:
+        raise ValueError("投递文件过大或类型无效。")
+    match = re.fullmatch(rb"RPS4\.[0-9a-f]{64}\.([A-Za-z0-9_-]+={0,2})\n", packet)
+    if not match:
+        raise ValueError("请使用当前版本生成的加密投递文件。")
+    encoded = match[1]
+    raw = b64decode(encoded, altchars=b"-_", validate=True)
+    # Fernet v0x80 的头部和认证码共 57 字节，密文含至少一个 16 字节块。
+    if (len(raw) < 73 or raw[0] != 0x80 or (len(raw) - 57) % 16
+            or urlsafe_b64encode(raw) != encoded):
+        raise ValueError("投递文件中的加密令牌无效。")
+
+
+def upload_packet(student_id: str, packet: bytes, login: str) -> str:
+    check_packet(packet)
+    student_id = check_student_id(student_id).upper()
+    if student_id == "DEMO":
+        raise ValueError("演示模型不可交作业。")
+    if not isinstance(login, str) or not re.fullmatch(r"[A-Za-z0-9-]{1,39}", login):
         raise ValueError("GitHub 用户名无效。")
+    if _api("user")["login"].lower() != login.lower():
+        raise ValueError("当前 GitHub 账号与测试账号不符，请切换账号后重试。")
+    path = INBOX + filename(student_id)
+    tag = sha256(packet).hexdigest()[:24]
+    title = f"猜拳 CNN 加密提交 · {tag}"
     owner, name = UPSTREAM.split("/")
     upstream = f"repos/{UPSTREAM}"
     repo = upstream
@@ -77,22 +101,11 @@ def upload_report(report: dict) -> str:
         repo = f"repos/{login}/{name}"
         _ensure_fork(repo)
 
-    # 同一份报告只交一次。网络中断时可复用上次创建的 PR 或分支。
-    branch = f"codex/rps-{digest(report)[:24]}"
+    # 同一密文重试复用原 PR。是否已计入成绩，以教师端签发的回执为准。
+    branch = f"codex/rps-{tag}"
     query = urlencode({"head": f"{login}:{branch}", "base": BASE, "state": "all"})
     for pr in _api(f"{upstream}/pulls?{query}"):
-        if pr["state"] == "open" or pr["merged_at"]:
-            return pr["html_url"]
-        # 自动收作业只把记录写入主分支，随后直接关闭 PR。
-        try:
-            stored = _api(f"{upstream}/contents/{path}?ref={BASE}")
-        except _NotFound:
-            stored = None
-        if (isinstance(stored, dict) and stored.get("type") == "file"
-                and stored.get("encoding") == "base64"
-                and b64decode("".join(stored["content"].split()), validate=True) == content):
-            return pr["html_url"]
-        raise ValueError(f"相同提交已关闭，请联系教师。{pr['html_url']}")
+        return pr["html_url"]
 
     ref = f"refs/heads/{branch}"
     refs = _api(f"{repo}/git/matching-refs/heads/{branch}")
@@ -111,7 +124,7 @@ def upload_report(report: dict) -> str:
                 base = _api(f"{upstream}/commits/{parent}")
             break
 
-    entry = {"path": path, "mode": "100644", "type": "blob", "content": content.decode("utf-8")}
+    entry = {"path": path, "mode": "100644", "type": "blob", "content": packet.decode("ascii")}
     tree = _api(f"{repo}/git/trees", {"base_tree": base["commit"]["tree"]["sha"], "tree": [entry]})
     if existing:
         if existing["tree"]["sha"] != tree["sha"]:
@@ -121,6 +134,6 @@ def upload_report(report: dict) -> str:
                                               "parents": [base["sha"]]})
         _api(f"{repo}/git/refs", {"ref": ref, "sha": commit["sha"]})
     head = branch if repo == upstream else f"{login}:{branch}"
-    body = f"[查看设计报告](https://github.com/{login}/{name}/blob/{branch}/{path})"
+    body = "本次投递仅供课程程序收取，请勿合并。"
     return _api(f"{upstream}/pulls", {"title": title, "head": head, "base": BASE,
                                      "draft": True, "body": body})["html_url"]

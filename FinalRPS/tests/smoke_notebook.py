@@ -6,7 +6,6 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from textwrap import indent
 from unittest.mock import patch
 
 import cv2
@@ -23,61 +22,98 @@ def run(root, *args):
     return result.stdout.strip()
 
 
-def execute(root, filename, notebook, *, password=None):
+def execute(root, filename, notebook, *, setup=None, code=None):
     nbformat.validate(notebook)
     nbformat.write(notebook, root / filename)
     env = os.environ.copy()
-    if password is not None:
-        # 只在测试内核中代答密码框，口令不会拼入单元格源码或命令行。
-        env["RPS_SMOKE_PASSWORD"] = password
-        cell, = [c for c in notebook.cells if c.id == "teacher"]
-        original = cell.source
-        cell.source = ('import os\nfrom unittest.mock import patch\n'
-                       'with patch("getpass.getpass", return_value=os.environ.pop("RPS_SMOKE_PASSWORD")) as prompt:\n'
-                       + indent(original, "    ") + '\nassert prompt.call_count == 1')
+    if setup:
+        env["RPS_SMOKE_CODE"] = code
+        notebook.cells.insert(0, nbformat.v4.new_code_cell(setup))
     NotebookClient(notebook, kernel_name="rps-smoke", timeout=180,
                    resources={"metadata": {"path": str(root)}}).execute(env=env)
-    if password is not None:
-        cell.source = original
+    if setup:
+        notebook.cells.pop(0)
         nbformat.write(notebook, root / filename)
-        reopened = nbformat.read(root / filename, as_version=4)
-        assert password not in nbformat.writes(reopened)
+        assert code not in nbformat.writes(notebook)
+        assert "已收录 1/5" in nbformat.writes(notebook), notebook.cells[-1].outputs
+
+
+# 本段只注入临时验收内核。用本地文件模拟 GitHub 的读写，禁止访问真实账户。
+FAKE_REMOTE = """
+import os, getpass
+from pathlib import Path
+from arena import ledger, registry, upload
+from unittest.mock import Mock
+base = Path.cwd().parent
+remote = base / "remote.json"
+from arena import submit
+submit.getpass = Mock(getpass=Mock(return_value=os.environ.pop("RPS_SMOKE_CODE")))
+def api(endpoint, *args, **kwargs):
+    assert endpoint == "user"
+    return {"login": "tester"}
+def deposit(student, packet, login):
+    assert not (base / "packet").exists()
+    (base / "packet").write_bytes(packet)
+    changed, state = ledger.accept(remote.read_bytes(), (base / "temp.key").read_bytes(),
+                                   student, login, packet)
+    remote.write_bytes(changed)
+    return "test"
+upload._api = api
+registry.read = lambda student: (remote.read_bytes(), "version")
+upload.upload_packet = deposit
+"""
 
 
 def check_encrypted(root, student):
-    from arena import fixed as fixed_data
-    from arena.report import read_report
+    from cryptography.fernet import Fernet
+    from arena import fixed, ledger, attempts
+    from arena.report import read_report, render_report
 
     run(root, "-m", "arena.seal")
     password = (root / "private" / "teacher-password.txt").read_text(encoding="ascii").strip()
-    assert password
-    # 学生副本中不放教师原图、明文包、密码、成绩或旧模型。
     for name in ("arena", "data"):
         shutil.copytree(root / name, student / name, ignore=shutil.ignore_patterns("__pycache__"))
-    (root / "fixed.enc").rename(student / "fixed.enc")
+    shutil.copy(root / "fixed.enc", student / "fixed.enc")
     shutil.copy(root / "fixed.sha256", student / "fixed.sha256")
     execute(student, "train.ipynb", nbformat.read(root / "train.ipynb", as_version=4))
     record = json.loads((student / "submissions" / "Smoke-1" / "personal.json").read_bytes())
     assert record["hidden"]["status"] == "pending"
-    assert not list((student / "outbox").glob("*.md"))
+    key = Fernet.generate_key()
+    with patch.object(ledger, "ROOT", root):
+        raw, codes = ledger.enroll("Smoke-1", "tester", password, key)
+    remote = student.parent / "remote.json"
+    remote.write_bytes(raw)
+    (student.parent / "temp.key").write_bytes(key)
     teacher = nbformat.read(root / "teacher_test.ipynb", as_version=4)
-    execute(student, "teacher_test.ipynb", teacher, password=password)
-    local, = (student / "outbox").iterdir()
-    with patch.object(fixed_data, "ROOT", root):
-        report = read_report(local)
-    assert local.name == "RPS-SMOKE-1.md" and password not in local.read_text(encoding="utf-8")
-    assert report["hidden"]["status"] == "ok" and report["hidden"]["count"] == 18
-    assert report["model_sha256"] == record["model_sha256"] and report["rows"] == record["rows"]
+    execute(student, "teacher_test.ipynb", teacher, setup=FAKE_REMOTE, code=codes[0])
+    assert password not in nbformat.writes(teacher)
     assert not (student / "hidden").exists() and not (student / "private").exists()
-    assert not list(student.rglob("*.npz")) and not list(student.rglob("*.webp"))
-    print("加密包通过两阶段验收，教师端已核分。学生副本未留下明文测试包、教师图片或密码。")
+    for pattern in ("*.npz", "*.webp", "*.packet", "*.md"):
+        assert not list(student.rglob(pattern))
+    data = (student.parent / "packet").read_bytes()
+    for secret in (password.encode(), codes[0].encode(), b'"score"', record["model_sha256"].encode()):
+        assert secret not in data and secret not in remote.read_bytes()
+    with patch.object(ledger, "ROOT", root), patch.object(fixed, "ROOT", root):
+        changed, state = ledger.close_record(remote.read_bytes(), key, "Smoke-1")
+        assert changed and len(state["entries"]) == 1
+        report = attempts.best(state)["report"]
+        local = root / "results/reports/RPS-SMOKE-1.md"
+        local.parent.mkdir(parents=True)
+        local.write_bytes(render_report(report))
+        assert read_report(local) == report
+    assert report["hidden"]["status"] == "ok" and report["hidden"]["count"] == 18
+    for field in ("model_sha256", "student_id", "mode", "design", "rows"):
+        assert report[field] == record[field]
+    run(root, "-m", "arena.grades")
+    assert "Smoke-1" in (root / "results" / "grades.csv").read_text(encoding="utf-8-sig")
+    print("两阶段 Notebook、一次码、模拟自动收取、教师复核、最终报告与成绩汇总均通过。")
 
 
 def check_rejection(root, path, modified):
     original = path.read_bytes()
     try:
         path.write_bytes(modified)
-        result = subprocess.run([sys.executable, "arena/play_rps.py", "--teacher", "--offline"],
+        result = subprocess.run([sys.executable, "arena/play_rps.py", "--teacher"],
                                 cwd=root, capture_output=True, text=True, timeout=60)
         assert result.returncode == 1 and "Traceback" not in result.stderr, result
         assert not list((root / "outbox").glob("*.md"))
@@ -88,8 +124,6 @@ def check_rejection(root, path, modified):
 def smoke(tmp):
     src = Path(__file__).resolve().parents[1]
     sys.path.insert(0, str(src))
-    from arena import fixed as fixed_data
-    from arena.report import read_report
     root = tmp / "course" / "FinalRPS"
     shutil.copytree(src / "arena", root / "arena", ignore=shutil.ignore_patterns("__pycache__"))
     notebook = nbformat.read(src / "train.ipynb", as_version=4)
@@ -138,37 +172,8 @@ def smoke(tmp):
     altered["score"]["total"] -= 1
     check_rejection(root, personal, json.dumps(altered).encode())
 
-    teacher = nbformat.read(src / "teacher_test.ipynb", as_version=4)
-    switch, = [c for c in teacher.cells if c.cell_type == "code" and "OFFLINE = False" in c.source]
-    switch.source = switch.source.replace("OFFLINE = False", "OFFLINE = True")
-    execute(root, "teacher_test.ipynb", teacher)
-    local, = (root / "outbox").iterdir()
-    assert local.name == "RPS-SMOKE-1.md"
-    with patch.object(fixed_data, "ROOT", root):
-        report = read_report(local)
-    assert report["design"]["training"]["train_counts"] == [12] * 3
-    assert report["design"]["training"]["val_counts"] == [3] * 3
-    assert report["design"]["model_sha256"] == report["model_sha256"]
-    for key in ("model_sha256", "student_id", "mode", "design", "rows"):
-        assert report[key] == record[key], key
-    assert "Conv2d" in local.read_text(encoding="utf-8")
-    assert report["student_id"] == "Smoke-1" and len(report["rows"]) == 9
-    assert report["hidden"]["count"] == 18 and report["hidden"]["status"] == "ok"
-    reports = root / "results" / "reports"
-    reports.mkdir(parents=True)
-    shutil.copy(local, reports / local.name)
-    run(root, "-m", "arena.grades")
-    assert "Smoke-1" in (root / "results" / "grades.csv").read_text(encoding="utf-8-sig")
+    shutil.copy(src / "teacher_test.ipynb", root / "teacher_test.ipynb")
     check_encrypted(root, tmp / "student" / "FinalRPS")
-    fixed = root / "fixed.npz"
-    fixed.chmod(0o600)
-    fixed.write_bytes(b"changed")
-    run(root, "arena/play_rps.py", "--photos", "--offline")
-    assert list((root / "outbox").iterdir()) == [local]
-    with patch.object(fixed_data, "ROOT", root):
-        invalid = read_report(local)
-    assert invalid["hidden"]["status"] == "invalid"
-    assert invalid["score"]["total"] <= 75 and invalid["score"]["hidden_points"] == 0
 
 
 if __name__ == "__main__":

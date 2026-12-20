@@ -4,7 +4,7 @@ on:
   pull_request_target:
     branches: [main]
     types: [opened, reopened, synchronize]
-    paths: ['FinalRPS/results/reports/*.md']
+    paths: ['FinalRPS/inbox/*.md']
   push:
     branches: [main]
     paths:
@@ -29,6 +29,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: 准备密文处理依赖
+        run: |
+          python3 -m venv "$RUNNER_TEMP/rps"
+          "$RUNNER_TEMP/rps/bin/python" -m pip install --only-binary=:all: cryptography==48.0.1
+          echo "$RUNNER_TEMP/rps/bin" >> "$GITHUB_PATH"
       - name: 验证成绩收取逻辑（模拟提交，不写入仓库）
         working-directory: FinalRPS
         run: |
@@ -39,7 +44,17 @@ jobs:
           python3 -m unittest discover -s tests -p test_scores.py -v
           python3 -m unittest discover -s tests -p test_report.py -v
           python3 -m unittest discover -s tests -p test_check_pr.py -v
-          python3 -m unittest discover -s tests -p test_receive.py -v
+          for name in attempts ledger registry teacher receive upload submit; do
+            python3 -m unittest discover -s tests -p "test_${name}.py" -v
+          done
+      - name: 确认课程记录分支与密钥可用
+        if: github.repository == 'freemank1224/MLwithAI' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RPS_RECORD_KEY: ${{ secrets.RPS_RECORD_KEY }}
+        run: |
+          gh api 'repos/freemank1224/MLwithAI/git/ref/heads/codex/rps-records' --silent
+          python3 -c 'from cryptography.fernet import Fernet; import os; Fernet(os.environ["RPS_RECORD_KEY"].encode("ascii"))'
   receive:
     if: github.event_name == 'pull_request_target' && github.repository == 'freemank1224/MLwithAI'
     runs-on: ubuntu-latest
@@ -48,15 +63,20 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      # 只运行课程主分支的程序。学生 PR 仅作为 Markdown 报告读取。
+      # 仅执行课程主分支的代码。学生 PR 只提供一份密文。
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: refs/heads/main
           persist-credentials: false
           sparse-checkout: FinalRPS
-      - name: 核对成绩并仅写入一份设计报告
+      - name: 准备密文处理依赖
+        run: |
+          python3 -m venv "$RUNNER_TEMP/rps"
+          "$RUNNER_TEMP/rps/bin/python" -m pip install --only-binary=:all: cryptography==48.0.1
+          echo "$RUNNER_TEMP/rps/bin" >> "$GITHUB_PATH"
+      - name: 收取密文并在结课后发布最高分报告
         working-directory: FinalRPS
         env:
           GH_TOKEN: ${{ github.token }}
-          RPS_STUDENTS: ${{ vars.RPS_STUDENTS }}
+          RPS_RECORD_KEY: ${{ secrets.RPS_RECORD_KEY }}
         run: python3 -m arena.receive
