@@ -1,0 +1,17 @@
+{
+  "arena/design.py": "575c6ff9c247240ece8568990869809765dee3fe9a6c37fb663d9617cd41cedd",
+  "arena/fixed.py": "f1d57a3f1868b28c2213311629f748442449a8abecdadb0f88e50a27b6140fae",
+  "arena/integrity.py": "fa6bb70825e3d96860a0bb43cdc7c39c7b988260babd713cb8fd1b07bc25b72c",
+  "arena/live.py": "0ecea3943f77e9b8c6616a3d95317ffea2e3477eb631cebe727d21c44a8da29d",
+  "arena/model.py": "2203ffe196a0ebb2568679a91840ee87f1d760ad4ae22e69463c5ba08efb87f3",
+  "arena/play_rps.py": "a65d9c031dad58515fe3ed3ceb4ec27537c7bbfcbf59e57c621b48150380e0a2",
+  "arena/protocol.py": "d7cd530a3c123081d20b5a4b45f41a562704b24b0279e772f4521d164e89911b",
+  "arena/report.py": "0c83d24a29e7025bd59cc739ec80621e4fd3e2a8fe428fbdac3ce897953e90c6",
+  "arena/seal.py": "e50ea4dd2fb465aa2bcb905a5584ae3c6409f6c563943095a7360b927627caf8",
+  "arena/training.py": "ae5a6436ec6fa1cfabe161b49a17d190e498b67127b181b720cffea8db1ab618",
+  "train.ipynb#export": "58256bdee5749e52379fecde1b41356b30c67b4ee637e7cf243b3ec74230ee1f",
+  "train.ipynb#fit": "65dfd89fff397fa8cefc9705b669a683180443340959e646ac6987140ea2f6a5",
+  "train.ipynb#inputs": "d2361196b1c163acdcfb49b0e285808687408a98c1fa7f92503dea7469580284",
+  "train.ipynb#inspect": "23d74e9412407d432353a8e299119008a5ce73a499726f9409859114bfa8bd76",
+  "train.ipynb#personal": "48bf4d09945ff49e40e61c7579ed4a8f1d58ee8347039d3d7fc534e51e5e83ae"
+}

@@ -4,8 +4,8 @@ import json
 from pathlib import Path
 
 from .fixed import STATUS
-from .protocol import (DEADLINE_MS, LABELS, MAX_BYTES, canonical, check_student_id,
-                       is_hit, validate)
+from .protocol import (DEADLINE_MS, LABELS, MAX_BYTES, UNLOCK_POINTS, canonical, check_student_id,
+                       is_hit, score, validate)
 
 GESTURES = dict(zip(LABELS, ("石头", "布", "剪刀")))
 START = b"\n```json\n"
@@ -91,6 +91,9 @@ def render_report(report: dict) -> bytes:
     if report["design"] is None:
         raise ValueError("报告缺少网络设计，请重新测试。")
     s, h, rows = report["score"], report["hidden"], report["rows"]
+    if h["status"] == "pending":
+        raise ValueError("个人成绩只保存在本机，请完成教师测试后提交。")
+    subtotal = score(report["mode"], rows)["total"]
     photos = report["mode"] == "photos"
     if photos:
         personal = f"个人验证照片命中 {s['correct']}/{s['count']}"
@@ -108,6 +111,7 @@ def render_report(report: dict) -> bytes:
     lines = [
         f"# 猜拳 CNN 设计报告 · `{report['student_id']}`", "",
         f"**总分 {s['total']:.2f} / 100**　·　{report['created_utc'][:19].replace('T', ' ')} UTC", "",
+        f"个人阶段 **{subtotal:.2f} / 75**（含速度和超时扣分）。教师测试解锁线为 {UNLOCK_POINTS} 分。", "",
         "| 评分项 | 测试结果 | 得分 |", "|---|---|---:|",
         f"| 个人测试 | {personal} | {s['personal_points']:.2f} / 60 |",
         f"| 固定测试 | {fixed} | {s['hidden_points']:.2f} / 25 |",

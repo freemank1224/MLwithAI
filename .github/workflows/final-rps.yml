@@ -7,7 +7,14 @@ on:
     paths: ['FinalRPS/results/reports/*.md']
   push:
     branches: [main]
-    paths: ['.github/workflows/final-rps.yml', 'FinalRPS/arena/**', 'FinalRPS/tests/**']
+    paths:
+      - '.github/workflows/final-rps.yml'
+      - 'FinalRPS/arena/**'
+      - 'FinalRPS/tests/**'
+      - 'FinalRPS/train.ipynb'
+      - 'FinalRPS/teacher_test.ipynb'
+      - 'FinalRPS/fixed.enc'
+      - 'FinalRPS/fixed.sha256'
   workflow_dispatch:
 
 permissions:
@@ -25,6 +32,11 @@ jobs:
       - name: 验证成绩收取逻辑（模拟提交，不写入仓库）
         working-directory: FinalRPS
         run: |
+          python3 -m arena.integrity
+          python3 -m unittest discover -s tests -p test_integrity.py -v
+          python3 -m unittest discover -s tests -p test_unlock.py -v
+          python3 -m unittest discover -s tests -p test_seal.py -k public -v
+          python3 -m unittest discover -s tests -p test_scores.py -v
           python3 -m unittest discover -s tests -p test_report.py -v
           python3 -m unittest discover -s tests -p test_check_pr.py -v
           python3 -m unittest discover -s tests -p test_receive.py -v
@@ -42,12 +54,6 @@ jobs:
           ref: refs/heads/main
           persist-credentials: false
           sparse-checkout: FinalRPS
-      - name: 安装固定测试文件的读取依赖
-        if: hashFiles('FinalRPS/fixed.npz') != ''
-        run: |
-          python3 -m venv "$RUNNER_TEMP/rps"
-          "$RUNNER_TEMP/rps/bin/python" -m pip install --only-binary=:all: --no-deps numpy==2.2.6
-          echo "$RUNNER_TEMP/rps/bin" >> "$GITHUB_PATH"
       - name: 核对成绩并仅写入一份设计报告
         working-directory: FinalRPS
         env:

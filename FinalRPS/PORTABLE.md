@@ -17,4 +17,12 @@ python -m pip install -r requirements.txt
 python -m jupyterlab train.ipynb
 ```
 
-准备好模型后按[作业说明](README.md)测试。已在别处导出时，将 `model.onnx` 和配套的 `design.json` 一起复制到 `submissions/S001/`，把 `S001` 换成自己的课程代号。只带模型也可测试，报告会从 ONNX 推理图提取结构，训练设置和验证成绩显示未知。试跑用 `python arena/play_rps.py --student S001 --offline`。
+按[作业说明](README.md)先完成个人阶段，再运行 [教师测试](teacher_test.ipynb)。加密测试包随仓库拉取。首次正式提交前安装 GitHub CLI 并执行 `gh auth login`。
+
+**已经在另一台电脑达标时**，复制原来的 `submissions/<代号>/` 完整目录（含 `model.onnx`、`design.json`、`personal.json`）和自己的 `data/val/`。照片模式会重放个人验证集。请保留自己的 CNN 代码及同版本的公共单元格。假设代号是 S001，可直接运行下面的命令，检查通过后输入老师给的密码。
+
+```bash
+python arena/play_rps.py --student S001 --teacher --offline
+```
+
+去掉 `--offline` 就会自动提交报告。只带 ONNX 模型可用 `--student S001 --duel` 试玩。缺少匹配的训练记录和个人成绩时，请重新运行训练本。

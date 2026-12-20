@@ -3,9 +3,16 @@ from hashlib import sha256
 from io import BytesIO
 from zipfile import BadZipFile
 
-from .protocol import LABELS, ROOT, canonical, check_hash, check_keys
+from .integrity import verify_course
+from .protocol import LABELS, ROOT, canonical, check_hash, check_keys, verify_personal
+from .seal import HEADER, MAX_PLAIN, counts, decrypt
 
-STATUS = {"missing": "没有固定测试文件", "invalid": "文件校验失败", "ok": "已完成"}
+STATUS = {"missing": "没有固定测试文件", "invalid": "文件校验失败", "ok": "已完成",
+          "locked": "教师测试未解锁", "pending": "已达标，待教师测试"}
+
+# 只在当前进程记住核分所需的标签，避免生成、复核和投递同一份报告时反复询问密码。
+# 每次实际推理仍然需要密码。既不缓存密码，也不向磁盘写解密文件。
+_verified_labels = None
 
 
 def _decode_webp(data, lengths):
@@ -25,16 +32,36 @@ def _decode_webp(data, lengths):
 
 
 def load_fixed(*, decode=True):
-    import numpy as np
+    """读取测试包。仅核验公开报告时无标签，最后一项返回两组张数。"""
+    global _verified_labels
 
-    path, pin = ROOT / "fixed.npz", ROOT / "fixed.sha256"
-    if path.is_symlink() or pin.is_symlink():
+    path, pin, package = ROOT / "fixed.npz", ROOT / "fixed.sha256", ROOT / "fixed.enc"
+    if path.is_symlink() or pin.is_symlink() or package.is_symlink():
         raise ValueError("固定测试文件不能使用符号链接。")
     expected = pin.read_text(encoding="ascii").strip()
     check_hash(expected)
-    with path.open("rb") as stream:
-        data = stream.read(8 * 1024 * 1024 + 1)
-    if len(data) > 8 * 1024 * 1024 or sha256(data).hexdigest() != expected:
+    sealed = package.is_file() and (decode or not path.exists())
+    if sealed and not decode:
+        with package.open("rb") as stream:
+            sizes = counts(stream.read(HEADER.size))
+        if _verified_labels and _verified_labels[0] == expected:
+            _, _, labels, split = _verified_labels
+            if sizes != (split, len(labels) - split):
+                raise ValueError("测试包头与实际分组不符。")
+            return _verified_labels
+        return expected, None, None, sizes
+
+    import numpy as np
+    if sealed:
+        with package.open("rb") as stream:
+            ciphertext = stream.read(12 * 1024 * 1024 + 1)
+        if len(ciphertext) > 12 * 1024 * 1024:
+            raise ValueError("加密测试包过大。")
+        data = decrypt(ciphertext)
+    else:
+        with path.open("rb") as stream:
+            data = stream.read(MAX_PLAIN + 1)
+    if len(data) > MAX_PLAIN or sha256(data).hexdigest() != expected:
         raise ValueError("固定测试文件与老师指定的版本不符。")
     # 校验和解码使用相同字节，避免重新打开路径时文件已被替换。
     with np.load(BytesIO(data), allow_pickle=False) as archive:
@@ -57,22 +84,38 @@ def load_fixed(*, decode=True):
     if frames is not None:
         frames.flags.writeable = False
     labels.flags.writeable = False
+    if sealed:
+        if counts(ciphertext[:HEADER.size]) != (split, len(labels) - split):
+            raise ValueError("测试包头与实际分组不符。")
+        _verified_labels = (expected, None, labels, split)
     return expected, frames, labels, split
 
 
-def _summary(file_hash, labels, split, predictions):
-    if (not isinstance(predictions, str) or len(predictions) != len(labels)
+def _tally(file_hash, predictions, normal, hard, n_correct, h_correct):
+    if (not isinstance(predictions, str) or len(predictions) != normal + hard
             or set(predictions) - set("012")):
         raise ValueError("固定测试预测不完整。")
-    hits = [int(p) == int(y) for p, y in zip(predictions, labels)]
+    for hits, size in ((n_correct, normal), (h_correct, hard)):
+        if type(hits) is not int or not 0 <= hits <= size:
+            raise ValueError("固定测试正确数超出范围。")
+    total = n_correct + h_correct
     return {"status": "ok", "sha256": file_hash, "predictions": predictions,
-            "normal_correct": sum(hits[:split]), "normal_count": split,
-            "hard_correct": sum(hits[split:]), "hard_count": len(labels) - split,
-            "correct": sum(hits), "count": len(labels),
-            "accuracy_pct": round(100 * sum(hits) / len(labels), 2)}
+            "normal_correct": n_correct, "normal_count": normal,
+            "hard_correct": h_correct, "hard_count": hard,
+            "correct": total, "count": normal + hard,
+            "accuracy_pct": round(100 * total / (normal + hard), 2)}
 
 
-def evaluate_fixed(predictor):
+def _summary(file_hash, labels, split, predictions):
+    if not isinstance(predictions, str):
+        raise ValueError("缺少固定测试预测。")
+    hits = [p == str(int(y)) for p, y in zip(predictions, labels)]
+    return _tally(file_hash, predictions, split, len(labels) - split, sum(hits[:split]), sum(hits[split:]))
+
+
+def evaluate_fixed(predictor, personal):
+    verify_personal(personal, predictor.sha256)
+    verify_course(ROOT)
     try:
         file_hash, frames, labels, split = load_fixed()
     except FileNotFoundError:
@@ -84,14 +127,17 @@ def evaluate_fixed(predictor):
 
 
 def verify_fixed(result):
-    """收作业时用教师自己的文件对照预测序列，无需接收学生模型或照片。"""
+    """持有标签时逐张核对。公开仓库仅核对版本、分组数量、命中统计与计分。"""
     if type(result) is not dict or not isinstance(result.get("status"), str) or result["status"] not in STATUS:
         raise ValueError("缺少固定测试状态。")
     if result["status"] != "ok":
         check_keys(result, "status")
         return
-    # GitHub 核分只需教师文件的摘要、标签与分组，不需要安装 OpenCV。
     file_hash, _, labels, split = load_fixed(decode=False)
-    expected = _summary(file_hash, labels, split, result.get("predictions"))
+    if labels is None:
+        expected = _tally(file_hash, result.get("predictions"), *split,
+                          result.get("normal_correct"), result.get("hard_correct"))
+    else:
+        expected = _summary(file_hash, labels, split, result.get("predictions"))
     if canonical(expected) != canonical(result):
         raise ValueError("固定测试记录与课程指定文件不一致。")

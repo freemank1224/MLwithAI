@@ -23,10 +23,16 @@ class ScoreTests(unittest.TestCase):
             self.assertEqual(report["score"]["total"], 75)
             self.assertEqual(report["score"]["hidden_points"], 0)
         labels = [0, 1, 2] * 2
+        design = {"model_sha256": "a" * 64, "parameters": 9,
+                  "training": {"epochs": 1, "best_epoch": 1, "val_accuracy": 1.0,
+                               "train_counts": [5] * 3, "val_counts": [1] * 3,
+                               "batch_size": 3, "lr": .001, "optimizer": "Adam", "loss": "CrossEntropyLoss"},
+                  "layers": [{"type": "Conv2d", "in": 3, "out": 3, "kernel": [1, 1],
+                              "stride": [1, 1], "padding": [0, 0]}]}
         with patch.object(fixed, "load_fixed", return_value=("b" * 64, None, labels, 3)):
             for predicted, expected in [("012012", 100), ("012120", 87.5), ("120120", 75)]:
                 hidden = fixed._summary("b" * 64, labels, 3, predicted)
-                report = protocol.make_report("s01", "a" * 64, rows, hidden)
+                report = protocol.make_report("s01", "a" * 64, rows, hidden, design=design)
                 self.assertEqual(report["score"]["total"], expected)
                 self.assertNotIn("labels", hidden)
                 with patch.dict(hidden, {"correct": 99}), self.assertRaises(ValueError):

@@ -14,7 +14,19 @@ from onnx import TensorProto, helper, numpy_helper
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from arena.design import validate_design
 from arena.model import LABELS, Predictor, preprocess
-from arena import fixed, freeze
+from arena import fixed, freeze, protocol
+
+
+def _evaluate(predictor):
+    # 测试目录仅含合成图和模型。构造匹配的个人成绩，单独隔离课程源码检查。
+    rows = [dict(stage="photos", target=t, prediction=t, confidence=.95, latency_ms=.5,
+                 stable=True) for t in LABELS]
+    training = dict(epochs=1, best_epoch=1, val_accuracy=1.0, train_counts=[5] * 3,
+                    val_counts=[1] * 3, batch_size=3, lr=.001, optimizer="Adam", loss="CrossEntropyLoss")
+    record = protocol.make_report("s1", predictor.sha256, rows, {"status": "pending"},
+                                  mode="photos", design=dict(predictor.design, training=training))
+    with patch.object(fixed, "verify_course"):
+        return fixed.evaluate_fixed(predictor, record)
 
 
 def _cnn():
@@ -171,7 +183,7 @@ class ModelTest(unittest.TestCase):
                     expected_labels = labels
                 else:
                     np.testing.assert_array_equal(labels, expected_labels)
-                result = fixed.evaluate_fixed(predictor)
+                result = _evaluate(predictor)
                 self.assertEqual(result["correct"], 6)
                 with patch.dict(sys.modules, {"cv2": None}):
                     fixed.verify_fixed(result)
@@ -180,7 +192,7 @@ class ModelTest(unittest.TestCase):
         with patch.object(fixed, "ROOT", compact):
             package.chmod(0o600)
             package.write_bytes(b"replaced")
-            self.assertEqual(fixed.evaluate_fixed(predictor)["status"], "invalid")
+            self.assertEqual(_evaluate(predictor)["status"], "invalid")
 
     def test_invalid_webp_payload_does_not_reach_predictor(self):
         package = self.directory / "fixed.npz"
@@ -191,7 +203,7 @@ class ModelTest(unittest.TestCase):
                 np.savez_compressed(package, labels=np.array([0, 1], np.uint8), normal_count=1,
                                     webp=np.zeros(6, np.uint8), lengths=np.array(lengths, np.int32))
                 pin.write_text(hashlib.sha256(package.read_bytes()).hexdigest())
-                self.assertEqual(fixed.evaluate_fixed(predictor)["status"], "invalid")
+                self.assertEqual(_evaluate(predictor)["status"], "invalid")
             run.assert_not_called()
 
     def test_grade_fixed_set_and_detect_changed_file(self):
@@ -201,11 +213,11 @@ class ModelTest(unittest.TestCase):
             for stage in ("normal", "hard"):
                 (self.directory / "hidden").mkdir(exist_ok=True)
                 (self.directory / stage).rename(self.directory / "hidden" / stage)
-            self.assertEqual(fixed.evaluate_fixed(predictor)["status"], "missing")
+            self.assertEqual(_evaluate(predictor)["status"], "missing")
             freeze.prepare()
             with self.assertRaises(ValueError):
                 freeze.prepare()
-            result = fixed.evaluate_fixed(predictor)
+            result = _evaluate(predictor)
             self.assertEqual(result["count"], 6)
             self.assertEqual(result["correct"], 6)
             self.assertEqual(result["normal_correct"], 3)
@@ -216,7 +228,7 @@ class ModelTest(unittest.TestCase):
             file.chmod(0o600)
             file.write_bytes(b"tampered")
             with patch.object(predictor, "predict") as run:
-                self.assertEqual(fixed.evaluate_fixed(predictor)["status"], "invalid")
+                self.assertEqual(_evaluate(predictor)["status"], "invalid")
                 run.assert_not_called()
 
     def test_bad_teacher_images(self):

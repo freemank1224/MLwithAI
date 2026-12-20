@@ -47,7 +47,7 @@ def prepare(*, webp=False):
     pin.chmod(0o444)
     print(f"已生成 fixed.npz 和 fixed.sha256。普通 {split} 张，困难 {len(images)-split} 张。")
     print(f"fixed.npz 大小 {len(data) / 1024:.1f} KiB，{'WebP 有损压缩，质量 90' if webp else '保留缩放后的像素'}。")
-    print("将这两个文件放入学生的 FinalRPS 目录。教师保留原件，用于核对作业。")
+    print("教师保留 fixed.npz 用于核对作业。请运行 python -m arena.seal 生成学生用的加密包。")
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 
 这是一套面向机器学习与编程初学者的 Jupyter Notebook 教学材料。每一课先用情景图或算法示意图提出一个具体问题，再做预测、观察交互图、编写代码并验证结果。课尾的「NumPy 手写实现」是选学内容，逐步拆解算法的关键计算；课程中的现成库主要用于对照。基础课多使用教学模拟数据，深度学习专题使用注明来源的真实图像子集。
 
-**期末作业 · 猜拳 CNN**　[作业说明](FinalRPS/README.md) · [训练 Notebook](FinalRPS/train.ipynb) · [全班设计报告](FinalRPS/results/reports/)
+**期末作业 · 猜拳 CNN**　[作业说明](FinalRPS/README.md) · [个人训练](FinalRPS/train.ipynb) · [教师测试](FinalRPS/teacher_test.ipynb) · [全班设计报告](FinalRPS/results/reports/)
 
 ## 安装与启动
 

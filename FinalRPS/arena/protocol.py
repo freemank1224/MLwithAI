@@ -13,7 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 LABELS = ("rock", "paper", "scissors")
 ROUNDS = 20
 DEADLINE_MS = 150
-VERSION = "rps-homework-2"
+VERSION = "rps-homework-3"
+UNLOCK_POINTS = 60
 MAX_BYTES = 256 * 1024
 
 
@@ -98,6 +99,22 @@ def score(mode: str, rows: list[dict], hidden: dict | None = None) -> dict:
             "penalty": penalty, "total": total}
 
 
+def lock_reason(student_id, design, mode, rows):
+    """本机和收作业端都按原始记录计算，不计入教师分，也不信任解锁标记。"""
+    points = score(mode, rows)["total"]
+    if student_id.lower() == "demo":
+        return "演示模型不能参加教师测试。"
+    if not design or not design["training"]:
+        return "缺少匹配的训练记录，请用 train.ipynb 重新训练并导出。"
+    if mode == "photos":
+        counts = Counter(row["target"] for row in rows)
+        if [counts[label] for label in LABELS] != design["training"]["val_counts"]:
+            return "个人测试的各类照片数与训练时的验证集不符，请重新训练和测试。"
+    if points < UNLOCK_POINTS:
+        return f"个人阶段需要 {UNLOCK_POINTS}/75 分，还差 {UNLOCK_POINTS - points:.2f} 分。"
+    return ""
+
+
 def make_report(student_id: str, model_sha256: str, rows: list[dict],
                 hidden: dict | None = None, *, mode: str = "live",
                 design: dict | None = None) -> dict:
@@ -124,6 +141,22 @@ def validate(report: dict) -> None:
     if not isinstance(report["created_utc"], str):
         raise ValueError("时间格式无效。")
     datetime.strptime(report["created_utc"], "%Y-%m-%dT%H:%M:%S.%fZ")
+    if isinstance(report["hidden"], dict) and report["hidden"].get("status") in ("pending", "ok"):
+        reason = lock_reason(report["student_id"], report["design"], report["mode"], report["rows"])
+        if reason:
+            raise ValueError("教师测试尚未解锁。" + reason)
     verify_fixed(report["hidden"])
     if canonical(report["score"]) != canonical(score(report["mode"], report["rows"], report["hidden"])):
         raise ValueError("成绩与测试记录不符。")
+
+
+def verify_personal(record, model_sha256):
+    # 先限定本地记录状态，避免用户把正式报告当作个人记录，触发提前读取教师包。
+    if type(record) is not dict or record.get("hidden") not in ({"status": "pending"}, {"status": "locked"}):
+        raise ValueError("请先完成个人测试，不能使用最终报告代替个人成绩。")
+    validate(record)
+    if record["model_sha256"] != model_sha256:
+        raise ValueError("模型已更换，请重新完成个人测试。")
+    if record["hidden"]["status"] != "pending":
+        reason = lock_reason(record["student_id"], record["design"], record["mode"], record["rows"])
+        raise ValueError("教师测试尚未解锁。" + (reason or "请重新完成个人测试。"))

@@ -5,7 +5,10 @@ from unittest.mock import patch
 
 from arena import check_pr, fixed, protocol, upload
 
-DESIGN = {"model_sha256": "a" * 64, "parameters": 36, "training": None,
+DESIGN = {"model_sha256": "a" * 64, "parameters": 36,
+          "training": {"epochs": 1, "best_epoch": 1, "val_accuracy": 1.0,
+                       "train_counts": [5] * 3, "val_counts": [1] * 3,
+                       "batch_size": 3, "lr": .001, "optimizer": "Adam", "loss": "CrossEntropyLoss"},
           "layers": [{"type": "Conv2d", "in": 3, "out": 3, "kernel": [1, 1],
                       "stride": [1, 1], "padding": [0, 0]}]}
 

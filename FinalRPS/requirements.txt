@@ -3,3 +3,4 @@ opencv-python==4.11.0.86
 onnx==1.22.0
 onnxruntime==1.23.2
 ml-dtypes==0.5.4
+cryptography==48.0.1
