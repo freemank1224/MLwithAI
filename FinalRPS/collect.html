@@ -50,7 +50,14 @@ h1{font-size:21px;letter-spacing:.02em;font-weight:700}
 .connection{font-size:13px;color:#547269;gap:6px}
 .connection .i{width:16px;color:var(--teal)}
 #exportBtn{min-height:42px;padding-inline:19px}
-main.wrap{padding:26px 0 34px}
+main.wrap{padding:15px 0 34px}
+#storageBar{display:flex;gap:12px;align-items:center;margin-bottom:15px;color:var(--teal);font-size:14px}
+#storageBar .summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;flex:1;overflow-wrap:anywhere}
+#storageBar[data-state=blocked]{color:#a44918}
+#storageBar[data-state=busy] .i{opacity:.55}
+#storageBar .outline{color:var(--teal);border-color:#c7dfdc}
+#storageBar .btns{gap:6px}
+#storageBar b{font-weight:600}
 .workspace{display:grid;grid-template-columns:minmax(0,1.96fr) minmax(316px,1fr);gap:18px 22px;align-items:stretch}
 .panel{background:white;border:1px solid var(--line);border-radius:18px;box-shadow:0 3px 6px #19394703,0 7px 22px #19394703}
 #viewer{position:relative;overflow:hidden;isolation:isolate;background:#081921;color:white;display:grid;place-items:center;border-radius:18px;min-height:clamp(444px,37vw,480px)}
@@ -89,7 +96,7 @@ video{display:block;position:absolute;width:100%;height:100%;object-fit:contain;
 #busy{position:absolute;inset:0;display:grid;place-content:center;gap:14px;justify-items:center;background:#071d29ba;font-size:14px}
 #busy:before{content:"";width:26px;height:26px;border-radius:50%;border:3px solid #fff3;border-top-color:var(--mint);animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-#settings{grid-area:1/2;padding:24px;display:flex;flex-direction:column;gap:19px;min-min-height:clamp(444px,37vw,480px)}
+#settings{grid-area:1/2;padding:24px;display:flex;flex-direction:column;gap:19px;min-height:clamp(444px,37vw,480px)}
 h2{font-size:18px;font-weight:680;letter-spacing:.015em}
 h2 .i{color:var(--teal);width:21px;height:21px;stroke-width:1.9}
 .settingTitle{font-weight:550;font-size:14px;display:block;margin-bottom:9px;color:var(--text)}
@@ -200,7 +207,9 @@ dialog .warn{border-radius:8px;font-size:13px;padding:10px 13px}
 #tiles button{position:relative;padding:0;overflow:hidden}
 #tiles button[aria-pressed=true]{outline:3px solid var(--teal);outline-offset:-3px}
 #tiles button[aria-pressed=true]:after{content:'✓';position:absolute;top:0;right:0;background:var(--teal);color:white;border-radius:0 0 0 6px;width:22px}
-#tiles img{width:100%;height:auto}
+#tiles img{width:100%;height:auto;aspect-ratio:1;object-fit:cover}
+#tiles button:disabled{opacity:1;cursor:default}
+#tiles button:disabled:after{content:"已同步";position:absolute;bottom:3px;right:3px;background:#102e3bd6;border-radius:4px;color:white;padding:1px 5px;font-size:11px}
 #gallery .row:last-child{margin:16px 0 0}
 #removeFrames:enabled{background:#feefed;color:#b63f32}
 #directoryLine{padding:11px;background:var(--soft);border-radius:10px;display:flex;align-items:center;justify-content:space-between;margin-top:14px;gap:6px}
@@ -212,6 +221,10 @@ dialog button:disabled{opacity:.7}
   #viewer button{padding:0 15px}
 }
 @media(max-width:770px){
+  #storageBar{gap:7px;flex-wrap:wrap;margin:0 2px 13px;font-size:13px}
+  #storageBar>.i{display:none}
+  #storageBar .summary{min-width:162px;flex-direction:column}
+  #storageBar .sub{font-size:12px}
   .wrap{width:min(94%,625px)}header{height:64px}.brand{gap:8px}.brand small,.actions .label{display:none}
   h1{font-size:18px}.logo{width:34px;height:34px}.actions{gap:4px}#exportBtn{min-height:38px;padding:0 12px}
   main.wrap{padding-top:15px}.workspace{grid-template-columns:1fr;gap:14px}
@@ -261,6 +274,14 @@ dialog button:disabled{opacity:.7}
  <button id="exportBtn" class="primary"><svg class="i"><use href="#download"/></svg>导出数据集</button></div>
 </header></div>
 <main class="wrap">
+ <section id="storageBar" data-state="busy" aria-label="自动保存">
+  <svg class="i"><use href="#folder"/></svg>
+  <div class="summary" role="status"><b id="storageTitle">正在恢复采集进度…</b><span id="storageText" class="sub"></span></div>
+  <div class="btns">
+   <button id="restoreProject" class="small primary" hidden>恢复访问</button>
+   <button id="connectProject" class="small outline" disabled>关联项目目录</button>
+  </div>
+ </section>
  <div class="workspace">
   <section id="viewer" data-mode="idle" aria-label="视频取景器">
    <div id="idle">
@@ -361,31 +382,38 @@ dialog button:disabled{opacity:.7}
 <dialog id="guide">
  <div class="row"><h2>手势采集指南</h2><button class="ghost square" data-close aria-label="关闭"><svg class="i"><use href="#close"/></svg></button></div>
  <ol>
+ <li>建议先点「关联项目目录」，选择包含本网页的 <code>FinalRPS</code> 文件夹。每次加入的图片会自动保存到 <code>outbox/collect-drafts/</code>。重新打开后，如有提示请点「恢复访问」。</li>
  <li>先选测试组和手势。每段只拍一种手势，普通组用均匀光线与简洁背景，困难组可换角度、光线或背景。</li>
  <li>开启摄像头并允许访问。把手放在方框内，开始录制，缓慢移动并保持手势，几秒后停止。也可导入已有视频。</li>
  <li>拖动时间轴的两个端点，或输入起止秒数。只保留手势清晰的部分，播放选段检查。程序在选段内均匀抽帧，居中裁成 64 × 64。</li>
  <li>中间有多余画面时，在时间轴上定位后分别点「设起点」「设终点」，也可直接输入两个秒数。点「剪掉此段」后，播放、抽帧和补帧都会跳过红色区间。可剪掉多段，点击对应时间标签恢复。</li>
  <li>预览图右上角的 × 可剔除当前图片并从保留片段中自动补一张。确认满意后点「加入数据集」。剪辑和补帧都只作用于预览。每组各类各取 1–100 张，组内保持等量。</li>
- <li>导出时选择 <code>FinalRPS/hidden</code> 或 <code>FinalRPS</code> 直接写入，或将 ZIP 解压到 <code>FinalRPS</code>。在该目录运行 <code>python -m arena.freeze --webp</code> 生成固定测试包。</li>
+ <li>在采集进度中查看图片，带「已同步」标记的正式样本只供查看。点击「导出数据集」验证并同步到 <code>hidden/</code>。程序读回并核对成功后，仅清除本次已同步的草稿。</li>
  </ol>
- <p class="sub">所有处理均在本机完成。仅录制画面，不录音。离开网页前请导出图片，浏览器不会保留未保存的样本。固定包包含图片与标签，发布前请确认有权公开素材。</p>
+ <p class="sub">未关联目录时，已加入的图片暂存于当前浏览器。请用同一浏览器、同一路径重新打开。隐私窗口或清除网站数据可能使暂存丢失。录像和未加入的预览不会保存。所有处理均在本机完成，不录音、不上传。</p>
  <button class="primary" data-close>开始使用</button>
 </dialog>
 <dialog id="exportDialog">
  <div class="row"><h2><svg class="i"><use href="#download"/></svg>导出数据集</h2><button class="ghost square" data-close aria-label="关闭"><svg class="i"><use href="#close"/></svg></button></div>
  <p id="exportInfo"></p><p id="exportWarning" class="warn"></p>
  <div id="direct">
-  <p>选择项目的 <code>FinalRPS</code> 或 <code>hidden</code> 目录。图片将按分组和手势自动归档，已有照片会计入进度。</p>
-  <div id="directoryLine"><span id="directoryName" class="sub">未选择目录</span><button id="chooseFolder" class="small outline"><svg class="i"><use href="#folder"/></svg>选择目录</button></div>
-  <button id="writeFolder" class="primary" disabled>写入所选目录</button>
+  <p>选择 <code>FinalRPS</code> 项目目录。程序会检查图片和类别数量，按分类写入 <code>hidden/</code>，读回核对成功后自动清除对应草稿。</p>
+  <div id="directoryLine"><span id="directoryName" class="sub">未关联项目目录</span><button id="chooseFolder" class="small outline"><svg class="i"><use href="#folder"/></svg>关联目录</button></div>
+  <button id="writeFolder" class="primary" disabled>验证并同步到 hidden</button>
  </div>
  <p id="zipInfo" class="sub"></p>
- <button id="downloadZip" class="outline full"><svg class="i"><use href="#download"/></svg>下载 ZIP</button>
+ <button id="downloadZip" class="outline full"><svg class="i"><use href="#download"/></svg>下载草稿 ZIP 备份</button>
+ <div id="manualVerify" hidden>
+  <p class="sub">将 ZIP 解压到 FinalRPS 后，选取解压好的 hidden 文件夹。核对每张图片后会清除浏览器中对应的暂存。</p>
+  <button id="verifyFolder" class="outline full">核对已解压的 hidden 目录</button>
+  <input type="file" id="hiddenFiles" webkitdirectory multiple hidden>
+ </div>
  <p id="exportError" role="alert" class="warn" hidden></p>
 </dialog>
 <dialog id="gallery">
  <div class="row"><h2 id="galleryTitle">查看样本</h2><button class="ghost square" data-close aria-label="关闭"><svg class="i"><use href="#close"/></svg></button></div>
  <p id="galleryText"></p><div id="tiles"></div>
+ <p class="warn" id="galleryError" role="alert" hidden></p>
  <div class="row"><button class="ghost" id="removeFrames" disabled>移除选中图片</button><button id="goCollect" class="primary">采集此类</button></div>
 </dialog>
 <script>
@@ -489,86 +517,167 @@ const DatasetIO = (() => {
   const keys = ['normal', 'hard'].flatMap(group => ['rock', 'paper', 'scissors'].map(label => group + '/' + label))
   const image = /\.(webp|jpe?g|png)$/i
 
-  async function choose() {
-    if (!globalThis.showDirectoryPicker) throw new Error('此浏览器不支持直接写入文件夹，请下载 ZIP。')
-    const dir = await showDirectoryPicker({mode:'readwrite'})
-    return dir.name === 'hidden' ? dir : dir.getDirectoryHandle('hidden', {create:true})
-  }
+  const draftPath = 'outbox/collect-drafts'
+  const draftName = /^rps-\d{13}-[0-9a-z]{1,7}-(?:00[1-9]|0[1-9]\d|100)\.(?:webp|png)$/
+  const id = item => item.key + '/' + item.name
 
-  async function folder(root, key, create) {
+  async function folder(root, path, create=false) {
     try {
-      for (const part of key.split('/')) root = await root.getDirectoryHandle(part, {create})
+      for (const part of path.split('/')) root = await root.getDirectoryHandle(part,{create})
       return root
     } catch (error) {
       if (create || error.name !== 'NotFoundError') throw error
     }
   }
 
-  async function scan(root) {
-    const counts = {}
-    for (const key of keys) {
-      counts[key] = 0
-      const dir = await folder(root, key, false)
-      if (dir) for await (const entry of dir.values()) {
-        if (entry.kind === 'file' && image.test(entry.name)) counts[key]++
-      }
+  async function same(a,b) {
+    if (a.size !== b.size) return false
+    const x = new Uint8Array(await a.arrayBuffer()), y = new Uint8Array(await b.arrayBuffer())
+    return x.every((value,i) => y[i]===value)
+  }
+
+  function check(items, draftsOnly=false) {
+    const seen = new Set(), counts = Object.fromEntries(keys.map(key => [key,0]))
+    for (const item of items) {
+      const {key,name,blob} = item
+      if (!keys.includes(key) || typeof name!=='string' || !image.test(name) ||
+          /[\\/:*?"<>|\x00-\x1f]/.test(name) || !blob?.size || (draftsOnly && !draftName.test(name)))
+        throw new Error('图片为空或路径无效，请检查 '+id(item))
+      const token = id(item).toLowerCase()
+      if (seen.has(token)) throw new Error('图片重名，未覆盖 '+id(item))
+      seen.add(token)
+      if (++counts[key]>100) throw new Error(key+' 最多保存 100 张。')
     }
     return counts
   }
 
-  function check(items) {
-    const seen = new Set(), count = {}
-    for (const {key, name, blob} of items) {
-      if (!keys.includes(key) || !image.test(name) || /[\\/:*?"<>|\x00-\x1f]/.test(name) || !blob?.size)
-        throw new Error('图片或分类路径无效。')
-      const id = key + '/' + name.toLowerCase()
-      if (seen.has(id)) throw new Error('文件名重复，请重新抽帧。')
-      seen.add(id)
-      count[key] = (count[key] || 0) + 1
-      if (count[key] > 100) throw new Error(key + ' 最多保存 100 张。')
+  async function list(root,path) {
+    const items = [], drafts = path===draftPath
+    for (const key of keys) {
+      const dir = await folder(root,path+'/'+key)
+      if (!dir) continue
+      for await (const handle of dir.values()) {
+        if (handle.kind!=='file' || !(drafts ? draftName : image).test(handle.name)) continue
+        const file = await handle.getFile()
+        // 草稿留一份只读快照，便于提交或清理前发现外部改动。正式图片按需加载。
+        const blob = drafts ? new Blob([await file.arrayBuffer()],{type:file.type}) : file
+        items.push({key,name:handle.name,blob})
+      }
     }
+    return items.sort((a,b) => a.name.localeCompare(b.name))
   }
 
-  async function save(root, items) {
-    check(items)
-    const counts = await scan(root), dirs = {}, pending = []
-    for (const key of keys) dirs[key] = await folder(root, key, true)
-    // 全部检查通过才写入。中断后重试时，仅跳过内容相同的图片。
-    for (const {key, name, blob} of items) {
-      const dir = dirs[key]
-      let handle
-      try { handle = await dir.getFileHandle(name) }
-      catch (error) { if (error.name !== 'NotFoundError') throw error }
-      if (handle) {
-        const f = await handle.getFile()
-        if (f.size === blob.size) {
-          const a = new Uint8Array(await f.arrayBuffer()), b = new Uint8Array(await blob.arrayBuffer())
-          if (a.every((v, i) => v === b[i])) continue
-        }
-        throw new Error(name + ' 已存在且内容不同，未覆盖。')
-      }
-      if (++counts[key] > 100) throw new Error(key + ' 加上已有照片将超过 100 张。')
-      pending.push({dir, name, blob})
+  async function read(root) {
+    const drafts = await list(root,draftPath), saved = []
+    const byName = new Map(drafts.map(item=>[id(item),item]))
+    for (const item of await list(root,'hidden')) {
+      const other = byName.get(id(item))
+      // 上一次导出可能写到一半，或已校验但未完成清理。同一张只计一次。
+      if (!other || !await same(other.blob,item.blob)) saved.push(item)
     }
-    for (const {dir, name, blob} of pending) {
-      const file = await dir.getFileHandle(name, {create:true})
+    return {drafts,saved}
+  }
+
+  async function put(root,path,items) {
+    const dirs = {}, writes = []
+    for (const item of items) {
+      const dir = dirs[item.key] ??= await folder(root,path+'/'+item.key,true)
+      let handle
+      try { handle = await dir.getFileHandle(item.name) }
+      catch (error) { if (error.name!=='NotFoundError') throw error }
+      if (!handle) writes.push({dir,item})
+      else if (!await same(await handle.getFile(),item.blob)) throw new Error('同名图片内容不同，未覆盖 '+id(item))
+    }
+    for (const {dir,item} of writes) {
+      const file = await dir.getFileHandle(item.name,{create:true})
       let writer
       try {
         writer = await file.createWritable({mode:'exclusive'})
-        if ((await file.getFile()).size) throw new Error(name + ' 已被其他程序写入，未覆盖。')
-        await writer.write(blob)
+        if ((await file.getFile()).size) throw new Error('其他程序刚刚写入了 '+id(item))
+        await writer.write(item.blob)
         await writer.close()
       } catch (error) {
-        if (writer) {
-          await writer.abort().catch(() => {})
-          // 写入失败后不要留下无法解码的空图片。
-          if ((await file.getFile()).size === 0) await dir.removeEntry(name).catch(() => {})
-        }
+        if (writer) await writer.abort().catch(()=>{})
+        // createWritable 本身也可能失败。只尝试清除本次新建且仍为空的占位文件。
+        const current = await dir.getFileHandle(item.name).catch(()=>null)
+        if (current && await current.isSameEntry(file) && !(await current.getFile()).size)
+          await dir.removeEntry(item.name).catch(()=>{})
         throw error
       }
     }
-    return counts
   }
+
+  // 比对文件名和完整字节，文件被外部修改或替换时停止，保留未确认的草稿。
+  async function verify(items,actual,exact) {
+    if (exact && items.length!==actual.length) throw new Error('目录中的图片数量已变动，请重新连接目录。')
+    const byName = new Map(actual.map(item=>[id(item),item]))
+    for (const item of items) {
+      const match = byName.get(id(item))
+      if (!match || !await same(match.blob,item.blob)) throw new Error('图片缺失或已更改，请检查 '+id(item))
+    }
+  }
+
+  async function stage(root,items) {
+    check(items,true)
+    await put(root,draftPath,items)
+    await verify(items,await list(root,draftPath),false)
+  }
+
+  async function removeDrafts(root,items) {
+    // 超额或损坏的空草稿也必须能由用户选中移除。仅接受应用路径，且逐张核对快照。
+    if (items.some(({key,name,blob}) => !keys.includes(key) || typeof name!=='string' || !draftName.test(name) || !blob))
+      throw new Error('草稿路径无效，未移除。')
+    for (const item of items) {
+      const dir = await folder(root,draftPath+'/'+item.key)
+      if (!dir) continue
+      let handle
+      try { handle = await dir.getFileHandle(item.name) }
+      catch (error) { if (error.name==='NotFoundError') continue; throw error }
+      if (!await same(await handle.getFile(),item.blob)) throw new Error('草稿已变动，未移除 '+id(item))
+      await dir.removeEntry(item.name)
+    }
+  }
+
+  async function validateImage({blob,name,key},draft) {
+    const header = String.fromCharCode(...new Uint8Array(await blob.slice(0,12).arrayBuffer()))
+    const format = /\.png$/i.test(name) ? header.startsWith('\x89PNG\r\n\x1a\n') :
+      /\.webp$/i.test(name) ? header.startsWith('RIFF') && header.slice(8)==='WEBP' : header.startsWith('\xff\xd8\xff')
+    const bitmap = format && await createImageBitmap(blob).catch(()=>null)
+    if (!bitmap) throw new Error('图片格式不符或无法解码，请检查 '+key+'/'+name)
+    const valid = !draft || (bitmap.width===64 && bitmap.height===64)
+    bitmap.close()
+    if (!valid) throw new Error('草稿尺寸必须为 64×64，请检查 '+key+'/'+name)
+  }
+
+  async function validateDrafts(items) {
+    check(items,true)
+    for (const item of items) await validateImage(item,true)
+  }
+
+  async function validateSaved(items,existing=items) {
+    const counts = check(items)
+    for (const group of ['normal','hard']) {
+      const n = counts[group+'/rock']
+      if (!n || n!==counts[group+'/paper'] || n!==counts[group+'/scissors'])
+        throw new Error((group==='normal'?'普通组':'困难组')+'三种手势各需 1–100 张，数量必须相同。')
+    }
+    for (const item of existing) await validateImage(item,false)
+  }
+
+  async function publish(root,items) {
+    check(items,true)
+    const {drafts,saved} = await read(root)
+    await verify(items,drafts,true)
+    const expected = [...saved,...drafts]
+    await validateSaved(expected,saved)
+    await validateDrafts(drafts)
+    await put(root,'hidden',drafts)
+    await verify(expected,await list(root,'hidden'),true)
+    await removeDrafts(root,drafts)
+    return drafts.length
+  }
+
+
 
   // WebP 已压缩，ZIP 使用 STORE，直接写入每张图片的原始字节。
   async function zip(items) {
@@ -620,9 +729,58 @@ const DatasetIO = (() => {
     return new Blob([...body, ...index, end], {type:'application/zip'})
   }
 
-  return {choose, scan, save, zip}
+  return {read, stage, removeDrafts, publish, validateSaved, validateDrafts, verify, zip}
 })();
 'use strict'
+// 文件页也能持久保存草稿。按网页路径隔离，避免多份课程仓库混用同一批图片。
+const LocalStore = (() => {
+  let db
+  function open() {
+    return new Promise((resolve,reject) => {
+      const request = indexedDB.open('FinalRPS.collect.v1:' + location.pathname,1)
+      request.onupgradeneeded = () => {
+        request.result.createObjectStore('drafts',{keyPath:['key','name']})
+        request.result.createObjectStore('settings')
+      }
+      request.onerror = () => reject(request.error)
+      request.onsuccess = () => {db = request.result;resolve()}
+    })
+  }
+  // 等整个事务提交，单个 put 成功时还不能提示已保存。
+  function transaction(write,operation) {
+    return new Promise((resolve,reject) => {
+      const tx = db.transaction(['drafts','settings'],write?'readwrite':'readonly')
+      tx.onabort = () => reject(tx.error || new Error('本地保存已中止。'))
+      try {
+        const result = operation(tx.objectStore('drafts'),tx.objectStore('settings'))
+        tx.oncomplete = () => resolve(result?.result)
+      } catch(error) {
+        tx.abort()
+        reject(error)
+      }
+    })
+  }
+  const list = () => transaction(false,d=>d.getAll())
+  const target = () => transaction(false,(_,s)=>s.get('project'))
+  const add = items => transaction(true,d=>items.forEach(item=>d.add(item)))
+  const remove = items => transaction(true,d=>items.forEach(item=>d.delete([item.key,item.name])))
+  async function connect(root,transferred) {
+    if (!db) return false
+    // 只有磁盘工作目录已逐张回读验证，才迁移句柄并清除对应的浏览器副本。
+    const commit = value => transaction(true,(drafts,settings) => {
+      settings.put(value,'project')
+      transferred.forEach(item=>drafts.delete([item.key,item.name]))
+    })
+    try {await commit({root,name:root.name});return true}
+    catch(error) {
+      if (error.name!=='DataCloneError') throw error
+      await commit({name:root.name})
+      return false
+    }
+  }
+  return {open,list,target,add,remove,connect}
+})()
+
 const $ = id => document.getElementById(id)
 const all = selector => [...document.querySelectorAll(selector)]
 const icon = name => '<svg class="i" aria-hidden="true"><use href="#' + name + '"/></svg>'
@@ -634,7 +792,7 @@ const clamp = (n, a, b) => Math.max(a, Math.min(b, n))
 const camera = $('screen'), viewer = $('viewer')
 let group = 'normal', label = 'rock', count = 20, mode = 'idle'
 let stream, recording, tick, started, cameraIds = [], clipURL, sampler, duration, start, end
-let pending = [], base = {}, folder, dirty = false
+let pending = [], saved = [], folder
 let frames = [], revision = 0, delay, queue = Promise.resolve(), used = new Set()
 let cuts = [], fingerprints = [], tried = []
 const rejected = new Set()
@@ -668,9 +826,9 @@ const format = document.createElement('canvas').toDataURL('image/webp').startsWi
 $('format').textContent = format
 
 // 每张图片在加入时确定分类。切换手势不会修改之前的图片。
-function totals(includeDisk=true) {
-  const counts = Object.fromEntries(keys.map(k => [k,includeDisk ? base[k] || 0 : 0]))
-  for (const item of pending) counts[item.key]++
+function totals() {
+  const counts = Object.fromEntries(keys.map(k => [k,0]))
+  for (const item of [...pending,...saved]) counts[item.key]++
   return counts
 }
 function balance(counts) {
@@ -703,7 +861,7 @@ function updateAdd() {
   const added = mode === 'edit' && used.has(rangeKey())
   $('samples').querySelectorAll('button').forEach(button => button.hidden = added)
   if (added) $('sampleHint').textContent = '此选段已加入数据集。重新剪辑不会改动已加入的图片。'
-  $('addFrames').disabled = !ready || full || added
+  $('addFrames').disabled = writing || storageMode==='blocked' || !ready || full || added
   $('addFrames').querySelector('span').textContent = added ? '此片段已加入' :
     full ? '超过上限，最多还能加 ' + Math.max(0,100-totals()[selection()]) + ' 张' :
     ready ? '加入数据集（' + count + ' 张）' : '加入数据集'
@@ -729,16 +887,152 @@ function setCount(n) {
 $('count').onchange = () => setCount(Number($('count').value))
 $('minus').onclick = () => setCount(count-1)
 $('plus').onclick = () => setCount(count+1)
+// 预览、待同步草稿、正式图片分别管理。只有前两者能在页面中编辑。
+let storageMode = 'blocked', writing = false, remembered, rememberOK = true
+function setItems({drafts,saved:official}) {
+  pending = drafts
+  saved = official
+}
+function storageUI(busyText) {
+  const state = writing?'busy':storageMode
+  const ready = state==='project' || state==='browser'
+  const picking = typeof window.showDirectoryPicker==='function'
+  const label = folder?.name || remembered?.name || 'FinalRPS'
+  const countText = '草稿 '+pending.length+' 张 · 已同步 '+saved.length+' 张'
+  $('storageTitle').textContent = ({
+    busy:busyText || '正在读取样本…',project:'已自动保存 · '+label, browser:'自动暂存 · 本机浏览器',
+    blocked: remembered ? '请重新连接 '+label : '本地暂存不可用'
+  })[state]
+  $('storageText').textContent = ({
+    busy:'请等待操作完成后再关闭页面。',
+    project:countText+'　outbox/collect-drafts/'+(rememberOK?'':' · 重开时请重选目录'),
+    browser:'草稿 '+pending.length+' 张。'+(picking?'关联 FinalRPS 后自动转存到磁盘。':'请用同一浏览器、同一路径继续采集。'),
+    blocked:remembered?'恢复目录访问后即可继续采集。':'请关联项目目录或换用普通浏览窗口。'
+  })[state]
+  const limited = writing || mode==='record' || mode==='busy'
+  $('connectProject').hidden = !picking
+  $('connectProject').disabled = limited
+  $('connectProject').textContent = folder?'更换项目目录':remembered?'重选目录':'关联项目目录'
+  $('restoreProject').hidden = state!=='blocked' || !remembered?.root
+  $('restoreProject').disabled = limited
+  $('exportBtn').disabled = limited || !ready
+  $('storageBar').dataset.state = state
+  $('progress').inert = limited || !ready
+  document.querySelector('.workspace').inert = writing
+  $('exportDialog').querySelectorAll('button').forEach(b=>b.disabled=writing)
+  $('gallery').querySelectorAll('button').forEach(b=>b.disabled=writing || b.hasAttribute('data-saved'))
+  if (!writing) {
+    updateProgress()
+    if (state==='blocked') {
+      $('total').textContent = '未连接'
+      $('matrix').replaceChildren()
+      $('balance').textContent = '连接原项目目录，恢复图片和分类数量。'
+    }
+    if ($('exportDialog').open) exportDetails()
+    if ($('gallery').open) showGallery(galleryKey)
+  } else {
+    updateAdd()
+    if ($('exportDialog').open) $('writeFolder').textContent = busyText
+  }
+}
+function explain(error) {
+  if (error.name==='NotAllowedError' || error.name==='SecurityError')
+    return '无法访问本地存储。请检查浏览器权限，或重新选择 FinalRPS 目录。'
+  if (error.name==='QuotaExceededError') return '存储空间不足，本次未完成。请释放空间后重试。'
+  return error.message || '操作未完成，请检查目录和浏览器权限。'
+}
+function reportError(message) {
+  const target = $('exportDialog').open ? $('exportError') : $('gallery').open ? $('galleryError') : null
+  if (target) {target.hidden = false;target.textContent = message}
+  else note(message,true)
+}
+async function storeTask(text,action) {
+  if (writing) return
+  writing = true
+  $('galleryError').hidden = $('exportError').hidden = true
+  storageUI(text)
+  try {await action()}
+  catch(error) {
+    reportError(explain(error))
+    // 一次写入可能中途失败，按实际落盘结果显示进度，保留仍未同步的草稿。
+    if (folder) {
+      try {setItems(await DatasetIO.read(folder))}
+      catch {storageMode='blocked';remembered={root:folder,name:folder.name}}
+    }
+  } finally {
+    writing = false
+    storageUI()
+  }
+}
+async function reloadItems() {
+  if (folder) setItems(await DatasetIO.read(folder))
+  else pending = await LocalStore.list()
+}
+async function attach(root) {
+  if (['hidden','outbox','collect-drafts'].includes(root.name))
+    throw new Error('请选择包含 collect.html 的 FinalRPS 项目目录，不能选它的子目录。')
+  const incoming = storageMode==='browser' ? await LocalStore.list() : []
+  if (incoming.length) await DatasetIO.stage(root,incoming)
+  const items = await DatasetIO.read(root)
+  await DatasetIO.verify(incoming,items.drafts,false)
+  rememberOK = await LocalStore.connect(root,incoming)
+  remembered = {root,name:root.name}
+  folder = root
+  storageMode = 'project'
+  setItems(items)
+  note('已连接 '+root.name+'。新样本会自动写入 outbox/collect-drafts/。')
+}
+function connectProject(restore=false) {
+  if (mode==='edit') camera.pause()
+  storeTask('正在连接项目目录…',async () => {
+    let root
+    if (restore && remembered?.root) {
+      root = remembered.root
+      if (await root.requestPermission({mode:'readwrite'})!=='granted')
+        throw new Error('未获得访问权限，请重选原来的项目目录。')
+    } else {
+      try {root = await showDirectoryPicker({mode:'readwrite',id:'FinalRPS'})}
+      catch(error) {if (error.name==='AbortError') return; throw error}
+      if (root.name!=='FinalRPS') {
+        try {root = await root.getDirectoryHandle('FinalRPS')}
+        catch(error) {if (error.name!=='NotFoundError') throw error}
+      }
+      if (folder && pending.length && !await root.isSameEntry(folder) &&
+          !confirm('切换后，当前草稿会留在原目录。要切换项目吗？')) return
+    }
+    await attach(root)
+  })
+}
+$('connectProject').onclick = $('chooseFolder').onclick = () => connectProject()
+$('restoreProject').onclick = () => connectProject(true)
+async function restoreStorage() {
+  await LocalStore.open()
+  remembered = await LocalStore.target()
+  if (!remembered) {
+    await reloadItems()
+    storageMode = 'browser'
+    return
+  }
+  const root = remembered.root
+  if (!root || await root.queryPermission({mode:'readwrite'})!=='granted') return
+  setItems(await DatasetIO.read(root))
+  folder = root
+  storageMode = 'project'
+}
 $('addFrames').onclick = () => {
   if ($('addFrames').disabled) return
+  const key = selection(), range = rangeKey()
   const prefix = 'rps-' + Date.now() + '-' + crypto.getRandomValues(new Uint32Array(1))[0].toString(36)
-  frames.forEach((blob,i) => pending.push({blob, key:selection(),
+  const items = frames.map((blob,i) => ({blob,key,
     name:prefix+'-'+String(i+1).padStart(3,'0')+(blob.type==='image/webp'?'.webp':'.png')}))
-  used.add(rangeKey())
-  dirty = true
   camera.pause()
-  updateProgress()
-  note('已加入' + title(selection()) + ' ' + count + ' 张。可继续截取其他片段，或点击「采集下一段」。离开前请导出。')
+  storeTask('正在保存 '+items.length+' 张图片…',async () => {
+    if (folder) await DatasetIO.stage(folder,items)
+    else await LocalStore.add(items)
+    used.add(range)
+    await reloadItems()
+    note(title(key)+' · '+items.length+' 张已保存到'+(folder?'项目草稿目录':'本机浏览器')+'。可以采集下一段，也可以稍后继续。')
+  })
 }
 
 // 摄像头只请求视频。录制停止后立即释放设备，编辑和抽帧共用本地视频。
@@ -758,7 +1052,8 @@ function modeIs(next, busyText='') {
   $('closeCamera').hidden = !live
   $('switchCamera').hidden = !(live && cameraIds.length>1)
   $('clock').hidden = !rec
-  $('exportBtn').disabled = rec || mode==='busy'
+  $('connectProject').disabled = $('restoreProject').disabled = writing || rec || mode==='busy'
+  $('exportBtn').disabled = writing || storageMode==='blocked' || rec || mode==='busy'
   $('guideBtn').disabled = rec
   $('matrix').inert = rec || mode==='busy'
   updateCrop()
@@ -1230,36 +1525,46 @@ $('playClip').onclick = async () => {
   try {await camera.play()} catch {note('无法播放当前片段，请重新选择视频。',true)}
 }
 
-// 只允许清理本页待导出的图片，绝不在浏览器里删除磁盘上的教师原件。
+// 采集进度同时展示草稿和已同步图片。正式样本只读。
 let galleryKey
 const marked = new Set()
 function removalLabel() {
-  $('removeFrames').disabled = !marked.size
-  $('removeFrames').textContent = marked.size ? '移除选中 ' + marked.size + ' 张' : '移除选中图片'
+  $('removeFrames').disabled = !marked.size || writing
+  $('removeFrames').textContent = marked.size ? '移除选中 '+marked.size+' 张草稿' : '移除选中草稿'
 }
 function showGallery(key) {
   galleryKey = key
   clearImages('tiles')
   marked.clear()
   removalLabel()
-  const items = pending.filter(x=>x.key===key)
-  const onDisk = base[key] || 0
+  const drafts = pending.filter(item=>item.key===key)
+  const official = saved.filter(item=>item.key===key)
   $('galleryTitle').textContent = title(key)
-  $('galleryText').textContent = (items.length ? '本页有 ' + items.length + ' 张，点击图片选择需要剔除的帧。' : '本页还没有此类图片。') +
-    (onDisk ? ' 已保存的 '+onDisk+' 张请在本机目录查看。':'')
-  items.forEach((item,i) => {
+  $('galleryText').textContent = '草稿 '+drafts.length+' 张 · 已同步 '+official.length+' 张。'+
+    (drafts.length ? '可选择要剔除的草稿。已同步样本只供查看。' :
+      official.length ? '已同步样本只供查看。' : '尚未采集此类手势。')
+  for (const item of [...drafts,...official]) {
     const button = document.createElement('button')
-    button.append(thumbnail('tiles',item.blob,'第 '+(i+1)+' 张'))
-    button.setAttribute('aria-pressed',false)
-    button.onclick = () => {
-      if (marked.has(item)) marked.delete(item)
-      else marked.add(item)
-      button.setAttribute('aria-pressed',marked.has(item))
-      removalLabel()
+    button.append(thumbnail('tiles',item.blob,item.name))
+    button.title = item.name
+    if (official.includes(item)) {
+      button.disabled = true
+      button.dataset.saved = ''
+    } else {
+      button.setAttribute('aria-pressed',false)
+      button.onclick = () => {
+        if (marked.has(item)) marked.delete(item)
+        else marked.add(item)
+        button.setAttribute('aria-pressed',marked.has(item))
+        removalLabel()
+      }
     }
     $('tiles').append(button)
-  })
-  if (!$('gallery').open) $('gallery').showModal()
+  }
+  if (!$('gallery').open) {
+    $('galleryError').hidden = true
+    $('gallery').showModal()
+  }
 }
 $('matrix').onclick = e => {
   const btn=e.target.closest('[data-key]')
@@ -1267,10 +1572,13 @@ $('matrix').onclick = e => {
 }
 $('gallery').onclose = () => {clearImages('tiles');marked.clear()}
 $('removeFrames').onclick = () => {
-  pending = pending.filter(item=>!marked.has(item))
-  dirty = pending.length>0
-  updateProgress()
-  showGallery(galleryKey)
+  const items = [...marked]
+  if (!items.length) return
+  storeTask('正在移除草稿…',async () => {
+    if (folder) await DatasetIO.removeDrafts(folder,items)
+    else await LocalStore.remove(items)
+    await reloadItems()
+  })
 }
 $('goCollect').onclick = () => {
   select(...galleryKey.split('/'))
@@ -1279,88 +1587,81 @@ $('goCollect').onclick = () => {
 }
 function exportDetails() {
   const n = pending.length
-  $('direct').hidden = !window.showDirectoryPicker
-  $('exportInfo').textContent = '本页待导出 ' + n + ' 张 · 64 × 64 px · ' + format
-  $('directoryName').textContent = folder ? 'hidden/ · 已有 ' + Object.values(base).reduce((a,b)=>a+b,0) + ' 张' : '未选择目录'
-  $('chooseFolder').textContent = folder ? '重新选择' : '选择目录'
-  $('downloadZip').disabled = !n
-  $('writeFolder').disabled = !folder || !n || Object.values(totals()).some(n=>n>100)
   const reason = balance(totals())
-  $('exportWarning').hidden = !reason || (!n && !!folder)
-  $('exportWarning').textContent = n ? reason + '。可分批保存，配平后再生成固定测试包。' :
-    '请先完成一次录制或导入视频，确认抽帧后点击「加入数据集」。'
-  $('zipInfo').textContent = 'ZIP 仅包含本页待导出的图片。请解压到 FinalRPS 目录，保留其中的 hidden 文件夹。' +
-    (folder && n && balance(totals(false)) ? ' 此 ZIP 单独使用时尚未配平。' : '')
+  $('direct').hidden = !window.showDirectoryPicker
+  $('exportInfo').textContent = '待同步 '+n+' 张 · 已同步 '+saved.length+' 张'
+  $('directoryName').textContent = folder ? folder.name+'/hidden/' : '未关联项目目录'
+  $('chooseFolder').textContent = folder ? '更换目录' : '关联目录'
+  $('downloadZip').disabled = !n
+  $('writeFolder').disabled = !folder || !n || !!reason || storageMode!=='project'
+  $('writeFolder').textContent = '验证并同步到 hidden'
+  $('exportWarning').hidden = n ? !reason : !!saved.length
+  $('exportWarning').textContent = n ? reason+'。可继续采集，草稿已保存。' : '请先采集并加入图片。'
+  $('zipInfo').textContent = 'ZIP 只备份当前草稿。浏览器无法确认文件已保存，下载不会自动删除草稿。'
+  $('manualVerify').hidden = !!folder || !n || !('webkitdirectory' in $('hiddenFiles'))
 }
-function exportError(error) {
-  if (error.name==='AbortError') return
-  $('exportError').hidden = false
-  $('exportError').textContent = error.name==='NotAllowedError' ? '没有写入权限。请重新选择目录并允许写入，或下载 ZIP。' : error.message
+for (const id of ['gallery','exportDialog']) {
+  $(id).oncancel = e => {if (writing) e.preventDefault()}
 }
-let writing = false
-function lockExport(busy) {
-  writing = busy
-  $('exportDialog').querySelectorAll('button').forEach(b => b.disabled=busy)
-  if (busy) $('exportError').hidden = true
-  else exportDetails()
-}
-$('exportDialog').oncancel = e => {if (writing) e.preventDefault()}
 $('exportBtn').onclick = () => {
   if (mode==='edit') camera.pause()
   $('exportError').hidden = true
   exportDetails()
   $('exportDialog').showModal()
 }
-$('chooseFolder').onclick = async () => {
-  lockExport(true)
-  try {
-    const dir = await DatasetIO.choose()
-    const counts = await DatasetIO.scan(dir)
-    folder = dir
-    base = counts
-    updateProgress()
-  } catch(error) {exportError(error)}
-  finally {lockExport(false)}
+function synced(n) {
+  if (mode==='edit' && used.has(rangeKey())) reset()
+  $('exportDialog').close()
+  note('已核对并同步 '+n+' 张图片，对应草稿已清理。可运行 python -m arena.freeze --webp。')
 }
-$('writeFolder').onclick = async () => {
-  lockExport(true)
-  $('writeFolder').textContent = '正在写入…'
-  try {
+$('writeFolder').onclick = () => storeTask('正在验证并同步图片…',async () => {
+  const n = await DatasetIO.publish(folder,pending)
+  await reloadItems()
+  synced(n)
+})
+$('downloadZip').onclick = () => storeTask('正在生成备份…',async () => {
+  await DatasetIO.validateDrafts(pending)
+  const zip = await DatasetIO.zip(pending)
+  const link = document.createElement('a')
+  link.download = 'hidden.zip'
+  link.href = URL.createObjectURL(zip)
+  document.body.append(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(link.href),60000)
+  $('exportDialog').close()
+  note('已请求下载 hidden.zip。草稿仍保留。解压后可在「导出数据集」中核对正式目录。')
+})
+$('verifyFolder').onclick = () => $('hiddenFiles').click()
+$('hiddenFiles').onchange = event => {
+  const files = [...event.target.files]
+  event.target.value = ''
+  if (!files.length || folder) return
+  storeTask('正在核对已解压的图片…',async () => {
+    const official = []
+    for (const blob of files) {
+      const [root,g,l,name,...extra] = blob.webkitRelativePath.split('/')
+      if (root==='hidden' && keys.includes(g+'/'+l) && !extra.length && /\.(webp|jpe?g|png)$/i.test(name))
+        official.push({key:g+'/'+l,name,blob})
+    }
+    await DatasetIO.validateDrafts(pending)
+    await DatasetIO.validateSaved(official)
+    await DatasetIO.verify(pending,official,false)
     const n = pending.length
-    base = await DatasetIO.save(folder,pending)
-    pending = []
-    dirty = false
-    updateProgress()
-    $('exportDialog').close()
-    note('已写入 hidden 目录，共新增 ' + n + ' 张。'+ (balance(base) || '两组已配平，可运行 python -m arena.freeze --webp。'))
-  } catch(error) {exportError(error)}
-  finally {lockExport(false);$('writeFolder').textContent = '写入所选目录'}
-}
-$('downloadZip').onclick = async () => {
-  lockExport(true)
-  try {
-    const zip = await DatasetIO.zip(pending)
-    const link = document.createElement('a')
-    link.download = 'hidden.zip'
-    link.href = URL.createObjectURL(zip)
-    document.body.append(link)
-    link.click()
-    link.remove()
-    setTimeout(() => URL.revokeObjectURL(link.href),60000)
-    dirty = false
-    $('exportDialog').close()
-    note('已请求下载 hidden.zip（'+pending.length+' 张）。请确认下载完成，解压到 FinalRPS 目录。')
-  } catch(error) {exportError(error)}
-  finally {lockExport(false)}
+    await LocalStore.remove(pending)
+    pending = await LocalStore.list()
+    saved = official
+    synced(n)
+  })
 }
 window.addEventListener('beforeunload', e => {
-  if (dirty || writing || mode==='record' || (mode==='edit'&&!used.size)) {
+  if (writing || mode==='record' || (mode==='edit'&&!used.size)) {
     e.preventDefault()
     e.returnValue = true
   }
 })
 window.addEventListener('pagehide',stopDevices)
-updateProgress()
+storeTask('正在恢复采集进度…',restoreStorage)
 </script>
 </body>
 </html>
