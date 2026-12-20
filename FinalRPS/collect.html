@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; media-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; img-src data: blob:; media-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<!-- local-collector -->
 <title>手势采集台 · FinalRPS</title>
 <style>
 :root {
@@ -382,7 +383,7 @@ dialog button:disabled{opacity:.7}
 <dialog id="guide">
  <div class="row"><h2>手势采集指南</h2><button class="ghost square" data-close aria-label="关闭"><svg class="i"><use href="#close"/></svg></button></div>
  <ol>
- <li>建议先点「关联项目目录」，选择包含本网页的 <code>FinalRPS</code> 文件夹。每次加入的图片会自动保存到 <code>outbox/collect-drafts/</code>。重新打开后，如有提示请点「恢复访问」。</li>
+ <li id="storageGuide">双击「手势采集台.command」（Mac）或「Start-Collector.cmd」（Windows）即可自动关联本项目。直接打开 HTML 时，可自行关联目录，也可以先用浏览器暂存。</li>
  <li>先选测试组和手势。每段只拍一种手势，普通组用均匀光线与简洁背景，困难组可换角度、光线或背景。</li>
  <li>开启摄像头并允许访问。把手放在方框内，开始录制，缓慢移动并保持手势，几秒后停止。也可导入已有视频。</li>
  <li>拖动时间轴的两个端点，或输入起止秒数。只保留手势清晰的部分，播放选段检查。程序在选段内均匀抽帧，居中裁成 64 × 64。</li>
@@ -390,14 +391,15 @@ dialog button:disabled{opacity:.7}
  <li>预览图右上角的 × 可剔除当前图片并从保留片段中自动补一张。确认满意后点「加入数据集」。剪辑和补帧都只作用于预览。每组各类各取 1–100 张，组内保持等量。</li>
  <li>在采集进度中查看图片，带「已同步」标记的正式样本只供查看。点击「导出数据集」验证并同步到 <code>hidden/</code>。程序读回并核对成功后，仅清除本次已同步的草稿。</li>
  </ol>
- <p class="sub">未关联目录时，已加入的图片暂存于当前浏览器。请用同一浏览器、同一路径重新打开。隐私窗口或清除网站数据可能使暂存丢失。录像和未加入的预览不会保存。所有处理均在本机完成，不录音、不上传。</p>
+ <p class="sub" id="browserGuide">未关联目录时，已加入的图片暂存于当前浏览器。请用同一浏览器、同一路径重新打开。隐私窗口或清除网站数据可能使暂存丢失。</p>
+ <p class="sub">录像和未加入的预览不会保存。所有处理均在本机完成，不录音、不上传。</p>
  <button class="primary" data-close>开始使用</button>
 </dialog>
 <dialog id="exportDialog">
  <div class="row"><h2><svg class="i"><use href="#download"/></svg>导出数据集</h2><button class="ghost square" data-close aria-label="关闭"><svg class="i"><use href="#close"/></svg></button></div>
  <p id="exportInfo"></p><p id="exportWarning" class="warn"></p>
  <div id="direct">
-  <p>选择 <code>FinalRPS</code> 项目目录。程序会检查图片和类别数量，按分类写入 <code>hidden/</code>，读回核对成功后自动清除对应草稿。</p>
+  <p><span id="pickHint">选择 <code>FinalRPS</code> 项目目录。</span>程序会检查图片和类别数量，按分类写入 <code>hidden/</code>，读回核对成功后自动清除对应草稿。</p>
   <div id="directoryLine"><span id="directoryName" class="sub">未关联项目目录</span><button id="chooseFolder" class="small outline"><svg class="i"><use href="#folder"/></svg>关联目录</button></div>
   <button id="writeFolder" class="primary" disabled>验证并同步到 hidden</button>
  </div>
@@ -513,6 +515,42 @@ const ClipTools = (() => {
 
   return { recorder, seek, load, sample, thumbnails };
 })();
+// 仅本机启动器提供会话标记。直接打开 HTML 时不发送任何请求。
+const LocalProject = (() => {
+  const token = document.querySelector('meta[name="rps-session"]')?.content
+  if (!token || location.hostname!=='127.0.0.1') return null
+  async function request(action,items=[]) {
+    const body = await Promise.all(items.map(async ({key,name,blob}) => {
+      const bytes = new Uint8Array(await blob.arrayBuffer())
+      return {key,name,data:btoa(String.fromCharCode(...bytes))}
+    }))
+    let response
+    try {
+      response = await fetch('/api/'+action,{
+        method:'POST', mode:'same-origin', cache:'no-store',
+        headers:{'Content-Type':'application/json','X-RPS-Session':token},
+        body:JSON.stringify(body)
+      })
+    } catch {
+      throw new Error('本机采集台已断开，请重新双击启动器，再恢复连接。')
+    }
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || '本机操作未完成。')
+    return result
+  }
+  function unpack({key,name,data}) {
+    const type = /\.webp$/i.test(name) ? 'image/webp' : /\.png$/i.test(name) ? 'image/png' : 'image/jpeg'
+    const bytes = Uint8Array.from(atob(data),ch=>ch.charCodeAt(0))
+    return {key,name,blob:new Blob([bytes],{type})}
+  }
+  return {
+    name:'FinalRPS',request,
+    async read() {
+      const {drafts,saved} = await request('read')
+      return {drafts:drafts.map(unpack),saved:saved.map(unpack)}
+    }
+  }
+})()
 const DatasetIO = (() => {
   const keys = ['normal', 'hard'].flatMap(group => ['rock', 'paper', 'scissors'].map(label => group + '/' + label))
   const image = /\.(webp|jpe?g|png)$/i
@@ -568,6 +606,7 @@ const DatasetIO = (() => {
   }
 
   async function read(root) {
+    if (root===LocalProject && root) return root.read()
     const drafts = await list(root,draftPath), saved = []
     const byName = new Map(drafts.map(item=>[id(item),item]))
     for (const item of await list(root,'hidden')) {
@@ -619,6 +658,7 @@ const DatasetIO = (() => {
 
   async function stage(root,items) {
     check(items,true)
+    if (root===LocalProject) return root.request('stage',items)
     await put(root,draftPath,items)
     await verify(items,await list(root,draftPath),false)
   }
@@ -627,6 +667,7 @@ const DatasetIO = (() => {
     // 超额或损坏的空草稿也必须能由用户选中移除。仅接受应用路径，且逐张核对快照。
     if (items.some(({key,name,blob}) => !keys.includes(key) || typeof name!=='string' || !draftName.test(name) || !blob))
       throw new Error('草稿路径无效，未移除。')
+    if (root===LocalProject) return root.request('remove',items)
     for (const item of items) {
       const dir = await folder(root,draftPath+'/'+item.key)
       if (!dir) continue
@@ -671,6 +712,7 @@ const DatasetIO = (() => {
     const expected = [...saved,...drafts]
     await validateSaved(expected,saved)
     await validateDrafts(drafts)
+    if (root===LocalProject) return root.request('publish',items)
     await put(root,'hidden',drafts)
     await verify(expected,await list(root,'hidden'),true)
     await removeDrafts(root,drafts)
@@ -896,24 +938,24 @@ function setItems({drafts,saved:official}) {
 function storageUI(busyText) {
   const state = writing?'busy':storageMode
   const ready = state==='project' || state==='browser'
-  const picking = typeof window.showDirectoryPicker==='function'
+  const picking = !LocalProject && typeof window.showDirectoryPicker==='function'
   const label = folder?.name || remembered?.name || 'FinalRPS'
   const countText = '草稿 '+pending.length+' 张 · 已同步 '+saved.length+' 张'
   $('storageTitle').textContent = ({
-    busy:busyText || '正在读取样本…',project:'已自动保存 · '+label, browser:'自动暂存 · 本机浏览器',
-    blocked: remembered ? '请重新连接 '+label : '本地暂存不可用'
+    busy:busyText || '正在读取样本…',project:LocalProject?'已自动关联 · FinalRPS':'已自动保存 · '+label, browser:'自动暂存 · 本机浏览器',
+    blocked:LocalProject?'未连接本机项目':remembered ? '请重新连接 '+label : '本地暂存不可用'
   })[state]
   $('storageText').textContent = ({
     busy:'请等待操作完成后再关闭页面。',
-    project:countText+'　outbox/collect-drafts/'+(rememberOK?'':' · 重开时请重选目录'),
-    browser:'草稿 '+pending.length+' 张。'+(picking?'关联 FinalRPS 后自动转存到磁盘。':'请用同一浏览器、同一路径继续采集。'),
-    blocked:remembered?'恢复目录访问后即可继续采集。':'请关联项目目录或换用普通浏览窗口。'
+    project:countText+(LocalProject?'　自动保存草稿，导出到 hidden/':'　outbox/collect-drafts/'+(rememberOK?'':' · 重开时请重选目录')),
+    browser:'草稿 '+pending.length+' 张。使用本机启动器可自动关联项目。',
+    blocked:LocalProject?'请确认本机启动器仍在运行。':remembered?'恢复目录访问后即可继续采集。':'请使用本机启动器或换用普通浏览窗口。'
   })[state]
   const limited = writing || mode==='record' || mode==='busy'
   $('connectProject').hidden = !picking
   $('connectProject').disabled = limited
   $('connectProject').textContent = folder?'更换项目目录':remembered?'重选目录':'关联项目目录'
-  $('restoreProject').hidden = state!=='blocked' || !remembered?.root
+  $('restoreProject').hidden = state!=='blocked' || (!LocalProject && !remembered?.root)
   $('restoreProject').disabled = limited
   $('exportBtn').disabled = limited || !ready
   $('storageBar').dataset.state = state
@@ -1004,8 +1046,17 @@ function connectProject(restore=false) {
   })
 }
 $('connectProject').onclick = $('chooseFolder').onclick = () => connectProject()
-$('restoreProject').onclick = () => connectProject(true)
+$('restoreProject').onclick = () => LocalProject ? location.reload() : connectProject(true)
 async function restoreStorage() {
+  if (LocalProject) {
+    $('browserGuide').hidden = $('pickHint').hidden = $('chooseFolder').hidden = true
+    $('restoreProject').textContent = '刷新并重连'
+    $('storageGuide').textContent = '已连接此电脑上的 FinalRPS 项目。加入数据集后会自动保存草稿，下次双击同一个启动器即可接着采集。'
+    folder = LocalProject
+    await reloadItems()
+    storageMode = 'project'
+    return
+  }
   await LocalStore.open()
   remembered = await LocalStore.target()
   if (!remembered) {
@@ -1588,7 +1639,7 @@ $('goCollect').onclick = () => {
 function exportDetails() {
   const n = pending.length
   const reason = balance(totals())
-  $('direct').hidden = !window.showDirectoryPicker
+  $('direct').hidden = !LocalProject && !window.showDirectoryPicker
   $('exportInfo').textContent = '待同步 '+n+' 张 · 已同步 '+saved.length+' 张'
   $('directoryName').textContent = folder ? folder.name+'/hidden/' : '未关联项目目录'
   $('chooseFolder').textContent = folder ? '更换目录' : '关联目录'
@@ -1597,7 +1648,7 @@ function exportDetails() {
   $('writeFolder').textContent = '验证并同步到 hidden'
   $('exportWarning').hidden = n ? !reason : !!saved.length
   $('exportWarning').textContent = n ? reason+'。可继续采集，草稿已保存。' : '请先采集并加入图片。'
-  $('zipInfo').textContent = 'ZIP 只备份当前草稿。浏览器无法确认文件已保存，下载不会自动删除草稿。'
+  $('zipInfo').textContent = LocalProject ? '如需另存草稿，可在同步前下载备份。' : 'ZIP 只备份当前草稿。浏览器无法确认文件已保存，下载不会自动删除草稿。'
   $('manualVerify').hidden = !!folder || !n || !('webkitdirectory' in $('hiddenFiles'))
 }
 for (const id of ['gallery','exportDialog']) {
