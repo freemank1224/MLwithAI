@@ -25,9 +25,17 @@ def _lookup(student, login, proof):
     return ledger.view(raw, student, login, proof)
 
 
+def _show_score(personal, report):
+    score, hidden = report["score"], report["hidden"]
+    print(f'本次总分 {score["total"]:.2f}/100（本机评分）\n'
+          f'个人阶段 {personal["score"]["total"]:.2f}/75  |  教师测试 {score["hidden_points"]:.2f}/25'
+          f'（答对 {hidden["correct"]}/{hidden["count"]} 张，准确率 {hidden["accuracy_pct"]:.2f}%）',
+          flush=True)
+
+
 def _show(result):
     best = "暂无" if result["best"] is None else f'{result["best"]:.2f}/100'
-    state = "已结课" if result["closed"] else "可继续"
+    state = "正式测试已结束" if result["closed"] else f'剩余 {attempts.MAX_ATTEMPTS - result["count"]} 次'
     print(f'正式测试已收录 {result["count"]}/{attempts.MAX_ATTEMPTS} 次，最高分 {best}，{state}。')
 
 
@@ -50,6 +58,7 @@ def _deliver(student, login, proof, path, initial):
     request_id = sha256(data).hexdigest()
     current = initial
     if not current["used"] and not current["closed"]:
+        print("待收录。正在自动提交加密报告，请等待回执。", flush=True)
         try:
             upload.upload_packet(student, data, login)
             for delay in (0, 3, 5, 8, 12, 15):
@@ -59,15 +68,16 @@ def _deliver(student, login, proof, path, initial):
                 if current["used"] or current["closed"]:
                     break
         except (OSError, RuntimeError, ValueError, KeyError):
-            print("暂未取得收录回执。")
+            print("提交报告或查询回执时遇到问题。")
     if current["used"] == request_id:
         path.unlink(missing_ok=True)
+        print("本次报告已确认收录。")
         _show(current)
         return 0
     if current["used"] or current["closed"]:
         _show(current)
         raise ValueError("正式测试已结束或一次码已用于另一份提交。")
-    print("已保留本次加密记录。请稍后使用同一个码重新运行，本次会自动补传，不会重复计次。")
+    print("尚未确认本次收录，已保留加密报告。请稍后用同一个码重新运行，程序会自动补传，不会重复计次。")
     return 2
 
 
@@ -97,4 +107,5 @@ def run(predictor, personal):
     report = make_report(student, predictor.sha256, personal["rows"], hidden,
                          mode=personal["mode"], design=personal["design"])
     _save(path, ledger.packet(report, proof))
+    _show_score(personal, report)
     return _deliver(student, login, proof, path, current)

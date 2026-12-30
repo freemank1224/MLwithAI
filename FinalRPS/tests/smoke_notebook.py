@@ -102,6 +102,11 @@ def check_encrypted(root, student):
         local.write_bytes(render_report(report))
         assert read_report(local) == report
     assert report["hidden"]["status"] == "ok" and report["hidden"]["count"] == 18
+    output = "".join(o.text for o in teacher.cells[-1].outputs if o.output_type == "stream")
+    assert f'本次总分 {report["score"]["total"]:.2f}/100' in output
+    assert f'个人阶段 {record["score"]["total"]:.2f}/75' in output
+    assert f'教师测试 {report["score"]["hidden_points"]:.2f}/25' in output
+    assert output.index("待收录") < output.index("已确认收录") < output.index("最高分")
     for field in ("model_sha256", "student_id", "mode", "design", "rows"):
         assert report[field] == record[field]
     run(root, "-m", "arena.grades")

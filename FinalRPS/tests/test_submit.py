@@ -111,14 +111,60 @@ class SubmitTests(unittest.TestCase):
         self.personal()
         self.evaluate.return_value = {"status": "invalid"}
         self.assertEqual(play_rps.main(["--teacher"]), 1)
+        self.assertNotIn("本次总分", self.log.getvalue())
         self.send.assert_not_called()
         self.assertFalse(self.entries())
         self.assertFalse((self.root / "outbox").exists())
+
+    def test_current_result_visible_before_upload_even_below_best(self):
+        self.personal()
+        lower_score = self.evaluate.return_value
+        self.evaluate.return_value = fixed._summary("b" * 64, [0, 1, 2] * 2, 3, "012012")
+        self.assertEqual(play_rps.main(["--teacher"]), 0)
+        self.log.seek(0)
+        self.log.truncate()
+        self.prompt.return_value = self.codes[1]
+        self.evaluate.return_value = lower_score
+
+        def inspect_then_receive(student, data, login):
+            output = self.log.getvalue()
+            self.assertIn("本次总分 87.50/100", output)
+            self.assertIn("个人阶段 75.00/75", output)
+            self.assertIn("教师测试 12.50/25", output)
+            self.assertIn("3/6", output)
+            self.assertIn("准确率 50.00%", output)
+            self.assertIn("待收录", output)
+            self.assertNotIn("已收录", output)
+            return self.receive(student, data, login)
+
+        self.send.side_effect = inspect_then_receive
+        self.assertEqual(play_rps.main(["--teacher"]), 0)
+        output = self.log.getvalue()
+        self.assertEqual(output.count("本次总分"), 1)
+        self.assertIn("正式测试已收录 2/5 次", output)
+        self.assertIn("最高分 100.00/100", output)
+        self.assertIn("剩余 3 次", output)
+        self.assertEqual(len(self.entries()), 2)
+
+    def test_queued_report_shows_score_without_claiming_receipt(self):
+        self.personal()
+        self.send.side_effect = None
+        self.assertEqual(play_rps.main(["--teacher"]), 2)
+        output = self.log.getvalue()
+        self.assertIn("本次总分 87.50/100", output)
+        self.assertIn("尚未确认本次收录", output)
+        self.assertNotIn("已确认收录", output)
+        self.assertNotIn("最高分", output)
+        self.assertEqual(len(list(self.root.rglob("*.packet"))), 1)
+        self.assertFalse(self.entries())
 
     def test_network_failure_saves_only_packet_and_retry_needs_no_model(self):
         self.personal()
         self.send.side_effect = OSError("offline")
         self.assertEqual(play_rps.main(["--teacher"]), 2)
+        self.assertIn("本次总分 87.50/100", self.log.getvalue())
+        self.assertIn("待收录", self.log.getvalue())
+        self.assertNotIn("已收录", self.log.getvalue())
         packet, = self.root.rglob("*.packet")
         data = packet.read_bytes()
         upload.check_packet(data)
@@ -160,6 +206,7 @@ class SubmitTests(unittest.TestCase):
         self.assertEqual(first.args, retry.args)
         self.assertEqual(len(self.entries()), 1)
         self.evaluate.assert_called_once()
+        self.assertEqual(self.log.getvalue().count("本次总分"), 1)
 
     def test_lost_response_after_acceptance_recovers_without_resending(self):
         def lost_response(*args):
@@ -190,6 +237,8 @@ class SubmitTests(unittest.TestCase):
         self.assertEqual(play_rps.main(["--status"]), 0)
         self.assertIn("5/5", self.log.getvalue())
         self.assertIn("100.00/100", self.log.getvalue())
+        self.assertNotIn("本次总分", self.log.getvalue())
+        self.assertNotIn("剩余", self.log.getvalue())
         self.assertNotIn("87.50", self.log.getvalue())
         self.assertEqual(self.evaluate.call_count, 5)
         self.assertEqual(self.send.call_count, 5)
